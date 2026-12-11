@@ -23,6 +23,7 @@ export function errorHandler(error, request, response, next) {
     error: {
       code: error.code || 'INTERNAL_SERVER_ERROR',
       message: isOperational ? error.message : 'An unexpected error occurred',
+      ...(error.details && { details: error.details }),
       ...(env.isDevelopment && { stack: error.stack }),
     },
   });

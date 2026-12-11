@@ -1,41 +1,58 @@
 # MetlifeDM CRM
 
-Enterprise CRM and business management platform for MetlifeDM LLC. This repository is an npm
-workspaces monorepo and currently contains the completed Phase 1 foundation.
+Enterprise CRM and business management platform for MetlifeDM LLC. This npm-workspaces monorepo
+contains the completed Phase 1 foundation and Phase 2 identity system.
 
-## Phase 1 status
+## Completed phases
 
-- React 19 + Vite CRM application in `apps/crm`
-- Tailwind CSS v4, Redux Toolkit, React Router, Recharts, and Socket.IO client dependencies
-- Express API in `server`, using `/api/v1` REST conventions
-- Validated environment configuration with secrets kept outside source control
-- MongoDB Atlas connection through Mongoose, connection pooling, and graceful shutdown
+### Phase 1: foundation
+
+- React 19, Vite, Tailwind CSS v4, Redux Toolkit, React Router, Recharts, and Socket.IO client
+- Express API using `/api/v1` REST conventions
+- Validated environment configuration with secrets outside source control
+- MongoDB Atlas connection through Mongoose with pooling and graceful shutdown
 - Helmet, CORS allow-listing, rate limiting, compression, request logging, and body limits
-- Readiness and liveness endpoints
-- Root lint, format, build, and concurrent development commands
+- Readiness/liveness endpoints and root lint, test, format, build, and development commands
 
-No live credentials, production data, database migrations, or seed data are used in this phase.
+### Phase 2: authentication and authorization
+
+- Passwords protected with bcrypt and strict password validation
+- One-time setup-key-protected initial CEO creation
+- Short-lived JWT access tokens held only in frontend memory
+- JWT refresh tokens in scoped `HttpOnly` cookies with server-side hashing and rotation
+- Refresh-token family reuse detection and session-family revocation
+- Login attempt lockout, account state enforcement, and constant-work unknown-user checks
+- CEO, supervisor, and employee roles with centralized permission definitions
+- Per-user permission grants and denials, with denials taking precedence
+- Resource checks for self, authorized departments, and company-wide CEO access
+- Forced temporary-password changes and session invalidation after password or role changes
+- Immutable security audit records for sensitive identity actions
+- Redux login, automatic session restoration, protected routes, and password-change UI
+- Automated password, JWT separation/tampering, and permission-boundary tests
+
+No live credentials, production data, or demo accounts are committed.
 
 ## Repository structure
 
 ```text
 metlifedm-crm-platform/
-├── apps/
-│   └── crm/                    # React CRM frontend
-│       ├── src/app/            # App shell and Redux store
-│       └── src/config/         # Browser-safe environment config
-├── server/
-│   └── src/
-│       ├── config/             # Environment, logging, and MongoDB
-│       ├── middleware/         # Shared Express middleware
-│       └── routes/             # Versioned API routes
-├── eslint.config.js
-└── package.json                # Workspace scripts and shared tooling
+|-- apps/
+|   `-- crm/                    # React CRM frontend
+|       `-- src/features/auth/ # Login, session, and password-change flow
+|-- server/
+|   `-- src/
+|       |-- controllers/       # HTTP request/response handlers
+|       |-- middleware/        # Authentication, RBAC, validation, errors
+|       |-- models/            # Users, refresh sessions, audit logs
+|       |-- services/          # Identity, tokens, passwords, permissions
+|       `-- validation/        # Zod request contracts
+|-- eslint.config.js
+`-- package.json               # Workspace scripts and shared tooling
 ```
 
-The public website and its admin panel are intentionally not represented because no existing
-applications were present in this workspace. They can later be added as independent workspaces
-without coupling them to the CRM.
+The public website and its admin panel are not represented because no existing applications were
+present in this workspace. They can later be added as independent workspaces without coupling them
+to the CRM.
 
 ## Prerequisites
 
@@ -58,11 +75,11 @@ without coupling them to the CRM.
    Copy-Item apps/crm/.env.example apps/crm/.env
    ```
 
-3. In `server/.env`, set `MONGODB_URI` to the development database URI. For Atlas, create a
-   least-privilege database user, allow only necessary development IP addresses, and URL-encode
-   special characters in the password.
+3. Set `MONGODB_URI` in `server/.env`. For Atlas, create a least-privilege database user, allow
+   only necessary development IPs, and URL-encode special characters in the password.
 
-4. Replace both JWT example secrets with different cryptographically random strings. PowerShell:
+4. Replace both JWT example secrets and `INITIAL_CEO_SETUP_KEY` with three different random
+   strings. To generate one in PowerShell:
 
    ```powershell
    [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
@@ -79,18 +96,60 @@ without coupling them to the CRM.
 - Readiness: `http://localhost:5000/api/v1/health`
 - Liveness: `http://localhost:5000/api/v1/health/live`
 
-The API intentionally fails to start when configuration is invalid or MongoDB cannot be reached.
-It never silently falls back to a different database.
+The API fails fast when configuration is invalid or MongoDB cannot be reached. It never silently
+falls back to another database.
 
-## Environment rules
+## Create the initial CEO
 
-- `server/.env` contains server-only secrets and is never exposed to Vite.
-- `apps/crm/.env` may contain only public browser configuration; every `VITE_*` value is bundled
-  into client code.
-- `.env*` files are ignored except `.env.example` templates.
-- Cloudinary and Brevo values are optional until their modules are implemented.
-- In production, set `MONGODB_AUTO_INDEX=false`, `COOKIE_SECURE=true`, the correct `COOKIE_DOMAIN`,
-  an explicit `CORS_ORIGINS` allow-list, and an accurate reverse-proxy `TRUST_PROXY` value.
+The bootstrap endpoint works only while the user collection is empty and requires the private
+setup key. A unique database marker also prevents concurrent bootstrap requests creating multiple
+initial CEOs.
+
+```powershell
+$headers = @{ 'x-setup-key' = '<the value of INITIAL_CEO_SETUP_KEY>' }
+$body = @{
+  firstName = 'Company'
+  lastName = 'Administrator'
+  email = 'ceo@metlifedm.com'
+  password = '<a unique strong password>'
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Post `
+  -Uri 'http://localhost:5000/api/v1/auth/bootstrap' `
+  -Headers $headers `
+  -ContentType 'application/json' `
+  -Body $body `
+  -SessionVariable crmSession
+```
+
+After bootstrap, retain the setup key only in the secret manager. The endpoint cannot create a
+second CEO after company accounts exist.
+
+## Identity API
+
+| Method  | Endpoint                       | Access                                     |
+| ------- | ------------------------------ | ------------------------------------------ |
+| `POST`  | `/api/v1/auth/bootstrap`       | Empty system plus setup key                |
+| `POST`  | `/api/v1/auth/login`           | Public and rate limited                    |
+| `POST`  | `/api/v1/auth/refresh`         | Refresh cookie; rotates on every use       |
+| `POST`  | `/api/v1/auth/logout`          | Revokes current refresh session            |
+| `POST`  | `/api/v1/auth/logout-all`      | Authenticated; invalidates all user tokens |
+| `GET`   | `/api/v1/auth/me`              | Authenticated                              |
+| `PATCH` | `/api/v1/auth/change-password` | Authenticated                              |
+| `POST`  | `/api/v1/users`                | CEO or `users:create` permission           |
+| `GET`   | `/api/v1/users/:userId`        | Self, authorized supervisor, or CEO        |
+| `PATCH` | `/api/v1/users/:userId/role`   | CEO or `roles:manage` permission           |
+
+## Security and environment rules
+
+- Server secrets belong only in `server/.env`; every client-side `VITE_*` value is public.
+- Access tokens are never placed in local/session storage. Refresh tokens are never returned in
+  JSON or stored in plaintext in MongoDB.
+- Cloudinary and Brevo values remain optional until their feature phases.
+- In production, use `MONGODB_AUTO_INDEX=false`, `COOKIE_SECURE=true`, the correct `COOKIE_DOMAIN`,
+  an explicit `CORS_ORIGINS` allow-list, and the correct reverse-proxy `TRUST_PROXY` value.
+- Email-backed password recovery will be completed with transactional email delivery so reset
+  links are never logged or exposed through development-only shortcuts.
 
 ## Commands
 
@@ -101,41 +160,37 @@ It never silently falls back to a different database.
 | `npm run dev:server`   | Run only the API with Node watch mode |
 | `npm run build`        | Create the production frontend bundle |
 | `npm start`            | Run the production API process        |
+| `npm test`             | Run backend identity/security tests   |
 | `npm run lint`         | Run ESLint across all workspaces      |
 | `npm run format:check` | Check Prettier formatting             |
-| `npm run check`        | Lint, format-check, and build         |
+| `npm run check`        | Lint, format-check, test, and build   |
 
-## Planned implementation phases
+## Implementation roadmap
 
 1. **Foundation (complete):** monorepo, dependencies, MongoDB, environment, API baseline.
-2. **Identity and authorization:** user model, login/logout, refresh-token rotation, password reset,
-   session management, RBAC/resource permissions, security audit events, and automated tests.
-3. **Application shell and dashboards:** design system, navigation, route guards, shared API layer,
-   notifications shell, and CEO/supervisor/employee dashboards.
-4. **Organization and HR:** employees, departments, teams, reporting hierarchy, profiles, documents,
-   and compensation access controls.
+2. **Identity and authorization (complete):** login/logout, refresh rotation, session management,
+   RBAC/resource permissions, security audit events, frontend auth flow, and tests.
+3. **Application shell and dashboards:** design system, navigation, shared API layer, notification
+   shell, and CEO/supervisor/employee dashboards.
+4. **Organization and HR:** employees, departments, teams, reporting hierarchy, documents, and
+   compensation access controls.
 5. **Sales and clients:** leads, follow-ups, proposals, pipeline, conversion, and client records.
-6. **Projects and tasks:** projects, milestones, work assignment, workflow review, time tracking, and
-   complete activity history.
-7. **Workforce operations:** attendance, schedules, leave balances, approvals, payroll records, and
-   company calendar.
-8. **Communication:** Socket.IO messaging, announcements, presence, in-app notifications, and Brevo
-   transactional email.
-9. **Finance and documents:** invoices, payments, expenses, profitability, Cloudinary-backed files,
-   validation, and access-controlled downloads.
-10. **Analytics and administration:** reports, exports, performance, settings, permission management,
-    retention controls, and audit/log-in history.
-11. **Release hardening:** integration and security tests, performance/accessibility review, backup and
-    recovery documentation, CI/CD, monitoring, and deployment guides.
-
-Each later phase will add domain code under isolated feature modules with models, validation,
-services, controllers, routes, permission definitions, tests, and matching frontend features.
+6. **Projects and tasks:** projects, milestones, assignment, review workflows, time, and history.
+7. **Workforce operations:** attendance, schedules, leave, payroll records, and company calendar.
+8. **Communication:** messaging, announcements, presence, notifications, Brevo email, and password
+   recovery delivery.
+9. **Finance and documents:** invoices, payments, expenses, profitability, and Cloudinary files.
+10. **Analytics and administration:** reports, exports, performance, settings, and retention.
+11. **Release hardening:** integration/security tests, performance/accessibility, CI/CD, monitoring,
+    backup/recovery, and deployment documentation.
 
 ## Troubleshooting
 
 - **PowerShell blocks `npm`:** run `npm.cmd` instead of changing machine-wide execution policy.
-- **MongoDB selection timeout:** verify the Atlas IP access list, URI, database user, DNS/network,
-  and that the password is URL-encoded.
-- **CORS rejection:** add the exact browser origin (scheme, host, and port) to `CORS_ORIGINS`.
-- **Invalid environment configuration:** startup lists the invalid variable names without printing
-  their secret values.
+- **MongoDB selection timeout:** verify the Atlas IP list, URI, database user, DNS/network, and URL
+  encoding of the password.
+- **CORS rejection:** add the exact browser origin, including scheme and port, to `CORS_ORIGINS`.
+- **Invalid environment configuration:** startup lists invalid variable names without printing their
+  secret values.
+- **Repeated login failures:** the account lock expires after `LOGIN_LOCK_MINUTES`; do not bypass it
+  by editing production data.

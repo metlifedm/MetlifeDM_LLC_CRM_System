@@ -8,7 +8,9 @@ import pinoHttp from 'pino-http';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
+import { authRouter } from './routes/auth.routes.js';
 import { healthRouter } from './routes/health.routes.js';
+import { userRouter } from './routes/user.routes.js';
 
 function validateOrigin(origin, callback) {
   if (!origin || env.corsOrigins.includes(origin)) {
@@ -69,6 +71,8 @@ export function createApp() {
     });
   });
   app.use(`${env.apiPrefix}/health`, healthRouter);
+  app.use(`${env.apiPrefix}/auth`, authRouter);
+  app.use(`${env.apiPrefix}/users`, userRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

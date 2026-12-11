@@ -37,6 +37,13 @@ const envSchema = z
     JWT_REFRESH_SECRET: z.string().min(32),
     JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
     JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+    JWT_ISSUER: z.string().min(1).default('metlifedm-crm-api'),
+    JWT_AUDIENCE: z.string().min(1).default('metlifedm-crm'),
+    INITIAL_CEO_SETUP_KEY: z.string().min(32),
+    BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),
+    LOGIN_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(20).default(5),
+    LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    MAX_ACTIVE_SESSIONS: z.coerce.number().int().min(1).max(100).default(10),
     COOKIE_DOMAIN: optionalString,
     COOKIE_SECURE: booleanFromString,
     COOKIE_SAME_SITE: z.enum(['strict', 'lax', 'none']).default('lax'),
@@ -61,6 +68,22 @@ const envSchema = z
         code: 'custom',
         path: ['COOKIE_SECURE'],
         message: 'COOKIE_SECURE must be true when COOKIE_SAME_SITE is none',
+      });
+    }
+
+    if (values.JWT_ACCESS_SECRET === values.JWT_REFRESH_SECRET) {
+      context.addIssue({
+        code: 'custom',
+        path: ['JWT_REFRESH_SECRET'],
+        message: 'JWT refresh and access secrets must be different',
+      });
+    }
+
+    if (values.NODE_ENV === 'production' && !values.COOKIE_SECURE) {
+      context.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SECURE'],
+        message: 'COOKIE_SECURE must be true in production',
       });
     }
   });
@@ -103,6 +126,13 @@ export const env = Object.freeze({
     refreshSecret: values.JWT_REFRESH_SECRET,
     accessExpiresIn: values.JWT_ACCESS_EXPIRES_IN,
     refreshExpiresIn: values.JWT_REFRESH_EXPIRES_IN,
+    issuer: values.JWT_ISSUER,
+    audience: values.JWT_AUDIENCE,
+    initialCeoSetupKey: values.INITIAL_CEO_SETUP_KEY,
+    bcryptRounds: values.BCRYPT_ROUNDS,
+    loginMaxAttempts: values.LOGIN_MAX_ATTEMPTS,
+    loginLockMinutes: values.LOGIN_LOCK_MINUTES,
+    maxActiveSessions: values.MAX_ACTIVE_SESSIONS,
   },
   cookie: {
     domain: values.COOKIE_DOMAIN,

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "test": "node --import ./setup-env.js --test --test-isolation=none"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

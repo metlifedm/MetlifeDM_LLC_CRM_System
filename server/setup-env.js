@@ -1,0 +1,9 @@
+process.env.NODE_ENV = 'test';
+process.env.LOG_LEVEL = 'silent';
+process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/metlifedm_crm_test';
+process.env.JWT_ACCESS_SECRET = 'test-access-secret-with-at-least-32-characters';
+process.env.JWT_REFRESH_SECRET = 'different-refresh-secret-with-at-least-32-characters';
+process.env.INITIAL_CEO_SETUP_KEY = 'test-initial-setup-key-with-at-least-32-characters';
+process.env.JWT_ACCESS_EXPIRES_IN = '5m';
+process.env.JWT_REFRESH_EXPIRES_IN = '1h';
+process.env.BCRYPT_ROUNDS = '10';
