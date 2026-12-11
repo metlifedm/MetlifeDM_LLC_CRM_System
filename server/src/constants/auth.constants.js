@@ -14,6 +14,7 @@ export const PERMISSIONS = Object.freeze({
   ALL: '*',
   ACCOUNT_READ_SELF: 'account:read:self',
   ACCOUNT_CHANGE_PASSWORD_SELF: 'account:change-password:self',
+  DASHBOARD_VIEW: 'dashboard:view',
   USERS_CREATE: 'users:create',
   USERS_READ_ANY: 'users:read:any',
   USERS_READ_DEPARTMENT: 'users:read:department',
@@ -28,11 +29,13 @@ export const ROLE_PERMISSIONS = Object.freeze({
   [USER_ROLES.SUPERVISOR]: Object.freeze([
     PERMISSIONS.ACCOUNT_READ_SELF,
     PERMISSIONS.ACCOUNT_CHANGE_PASSWORD_SELF,
+    PERMISSIONS.DASHBOARD_VIEW,
     PERMISSIONS.USERS_READ_DEPARTMENT,
   ]),
   [USER_ROLES.EMPLOYEE]: Object.freeze([
     PERMISSIONS.ACCOUNT_READ_SELF,
     PERMISSIONS.ACCOUNT_CHANGE_PASSWORD_SELF,
+    PERMISSIONS.DASHBOARD_VIEW,
   ]),
 });
 

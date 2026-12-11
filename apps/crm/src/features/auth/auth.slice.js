@@ -8,6 +8,7 @@ function errorMessage(error) {
 export const loginUser = createAsyncThunk('auth/login', authService.login);
 export const restoreAuthSession = createAsyncThunk('auth/restore', authService.restoreSession);
 export const logoutUser = createAsyncThunk('auth/logout', authService.logout);
+export const logoutAllUser = createAsyncThunk('auth/logoutAll', authService.logoutAll);
 export const changeUserPassword = createAsyncThunk(
   'auth/changePassword',
   authService.changePassword,
@@ -60,6 +61,17 @@ const authSlice = createSlice({
         state.status = 'anonymous';
       })
       .addCase(logoutUser.rejected, (state) => {
+        state.user = null;
+        state.status = 'anonymous';
+      })
+      .addCase(logoutAllUser.pending, (state) => {
+        state.status = 'loading';
+      })
+      .addCase(logoutAllUser.fulfilled, (state) => {
+        state.user = null;
+        state.status = 'anonymous';
+      })
+      .addCase(logoutAllUser.rejected, (state) => {
         state.user = null;
         state.status = 'anonymous';
       })

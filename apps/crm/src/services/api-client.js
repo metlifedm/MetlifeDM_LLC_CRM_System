@@ -23,22 +23,24 @@ async function parseResponse(response) {
 }
 
 async function request(path, options = {}, allowRefresh = true) {
-  const headers = new Headers(options.headers);
-  if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  if (accessToken && !options.skipAuth) headers.set('Authorization', `Bearer ${accessToken}`);
+  const { skipAuth, skipRefresh, ...requestOptions } = options;
+  const headers = new Headers(requestOptions.headers);
+  if (requestOptions.body && !headers.has('Content-Type'))
+    headers.set('Content-Type', 'application/json');
+  if (accessToken && !skipAuth) headers.set('Authorization', `Bearer ${accessToken}`);
 
   const response = await fetch(`${clientEnv.apiBaseUrl}${path}`, {
-    ...options,
+    ...requestOptions,
     headers,
     credentials: 'include',
     body:
-      options.body && typeof options.body !== 'string'
-        ? JSON.stringify(options.body)
-        : options.body,
+      requestOptions.body && typeof requestOptions.body !== 'string'
+        ? JSON.stringify(requestOptions.body)
+        : requestOptions.body,
   });
   const payload = await parseResponse(response);
 
-  if (response.status === 401 && allowRefresh && !options.skipRefresh) {
+  if (response.status === 401 && allowRefresh && !skipRefresh) {
     const refreshed = await refreshAccessToken().catch(() => false);
     if (refreshed) return request(path, options, false);
   }

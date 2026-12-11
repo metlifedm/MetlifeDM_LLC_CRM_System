@@ -1,62 +1,52 @@
-import { useDispatch, useSelector } from 'react-redux';
-import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthInitializer, ProtectedRoute } from '../features/auth/AuthGate.jsx';
-import { ChangePasswordPage } from '../features/auth/ChangePasswordPage.jsx';
 import { LoginPage } from '../features/auth/LoginPage.jsx';
-import { logoutUser } from '../features/auth/auth.slice.js';
+import { CrmLayout } from '../layouts/CrmLayout.jsx';
 
-function AccountHome() {
-  const dispatch = useDispatch();
-  const user = useSelector((state) => state.auth.user);
+const ChangePasswordPage = lazy(() =>
+  import('../features/auth/ChangePasswordPage.jsx').then((module) => ({
+    default: module.ChangePasswordPage,
+  })),
+);
+const DashboardPage = lazy(() =>
+  import('../features/dashboard/DashboardPage.jsx').then((module) => ({
+    default: module.DashboardPage,
+  })),
+);
+const ProfilePage = lazy(() =>
+  import('../features/profile/ProfilePage.jsx').then((module) => ({
+    default: module.ProfilePage,
+  })),
+);
+const SecurityPage = lazy(() =>
+  import('../features/security/SecurityPage.jsx').then((module) => ({
+    default: module.SecurityPage,
+  })),
+);
 
+function RouteLoading() {
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-16 text-slate-900">
-      <section className="mx-auto max-w-3xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-200/60">
-        <div className="h-2 bg-gold" />
-        <div className="p-8 sm:p-12">
-          <p className="text-sm font-bold uppercase tracking-[0.25em] text-gold-dark">
-            MetlifeDM LLC
-          </p>
-          <h1 className="mt-4 text-4xl font-bold tracking-tight text-navy">
-            Welcome, {user.firstName}.
-          </h1>
-          <p className="mt-4 text-lg leading-8 text-slate-600">
-            Your secure {user.role} session is active. Role-specific dashboards and navigation
-            arrive in Phase 3.
-          </p>
-          {user.mustChangePassword && (
-            <p className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
-              Your account uses a temporary password. Change it before continuing with company work.
-            </p>
-          )}
-          <button
-            className="mt-8 rounded-xl border border-slate-300 px-5 py-3 font-semibold text-navy transition hover:bg-slate-100"
-            type="button"
-            onClick={() => dispatch(logoutUser())}
-          >
-            Sign out
-          </button>
-          <Link
-            className="ml-3 inline-flex rounded-xl px-5 py-3 font-semibold text-navy transition hover:bg-slate-100"
-            to="/change-password"
-          >
-            Change password
-          </Link>
-        </div>
-      </section>
-    </main>
+    <div className="animate-pulse space-y-4" aria-busy="true">
+      <div className="h-24 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[1, 2, 3, 4].map((item) => (
+          <div key={item} className="h-36 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+        ))}
+      </div>
+    </div>
   );
 }
 
 function UnauthorizedPage() {
   return (
-    <main className="grid min-h-screen place-items-center bg-slate-50 p-6 text-center">
+    <main className="grid min-h-screen place-items-center bg-slate-50 p-6 text-center dark:bg-slate-950">
       <div>
         <p className="text-sm font-bold uppercase tracking-widest text-gold-dark">
           Access restricted
         </p>
-        <h1 className="mt-3 text-4xl font-bold text-navy">
-          You don’t have permission for this page.
+        <h1 className="mt-3 text-4xl font-bold text-navy dark:text-white">
+          You do not have permission for this page.
         </h1>
       </div>
     </main>
@@ -66,27 +56,25 @@ function UnauthorizedPage() {
 export function App() {
   return (
     <AuthInitializer>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/unauthorized" element={<UnauthorizedPage />} />
-        <Route
-          path="/change-password"
-          element={
-            <ProtectedRoute>
-              <ChangePasswordPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/"
-          element={
-            <ProtectedRoute>
-              <AccountHome />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<RouteLoading />}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/unauthorized" element={<UnauthorizedPage />} />
+          <Route
+            element={
+              <ProtectedRoute>
+                <CrmLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<DashboardPage />} />
+            <Route path="profile" element={<ProfilePage />} />
+            <Route path="security" element={<SecurityPage />} />
+            <Route path="change-password" element={<ChangePasswordPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </AuthInitializer>
   );
 }

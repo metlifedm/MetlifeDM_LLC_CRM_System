@@ -22,7 +22,7 @@ export function ChangePasswordPage() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-slate-100 p-6">
+    <div className="grid place-items-center py-4 sm:py-8">
       <section className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-8 shadow-xl shadow-slate-200/70 sm:p-10">
         <p className="text-sm font-bold uppercase tracking-[0.25em] text-gold-dark">
           Account security
@@ -83,6 +83,6 @@ export function ChangePasswordPage() {
           </div>
         </form>
       </section>
-    </main>
+    </div>
   );
 }

@@ -32,3 +32,11 @@ export async function changePassword(passwords) {
   setAccessToken(data.accessToken);
   return data.user;
 }
+
+export async function logoutAll() {
+  try {
+    await apiRequest('/auth/logout-all', { method: 'POST', skipRefresh: true });
+  } finally {
+    setAccessToken(undefined);
+  }
+}

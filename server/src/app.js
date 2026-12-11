@@ -9,6 +9,7 @@ import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
 import { authRouter } from './routes/auth.routes.js';
+import { dashboardRouter } from './routes/dashboard.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 import { userRouter } from './routes/user.routes.js';
 
@@ -72,6 +73,7 @@ export function createApp() {
   });
   app.use(`${env.apiPrefix}/health`, healthRouter);
   app.use(`${env.apiPrefix}/auth`, authRouter);
+  app.use(`${env.apiPrefix}/dashboard`, dashboardRouter);
   app.use(`${env.apiPrefix}/users`, userRouter);
 
   app.use(notFoundHandler);

@@ -1,7 +1,7 @@
 # MetlifeDM CRM
 
 Enterprise CRM and business management platform for MetlifeDM LLC. This npm-workspaces monorepo
-contains the completed Phase 1 foundation and Phase 2 identity system.
+contains the completed Phase 1 foundation, Phase 2 identity system, and Phase 3 CRM workspace.
 
 ## Completed phases
 
@@ -29,6 +29,20 @@ contains the completed Phase 1 foundation and Phase 2 identity system.
 - Immutable security audit records for sensitive identity actions
 - Redux login, automatic session restoration, protected routes, and password-change UI
 - Automated password, JWT separation/tampering, and permission-boundary tests
+
+### Phase 3: CRM shell and dashboards
+
+- Responsive desktop sidebar with persisted collapsed state and mobile drawer navigation
+- Sticky top navigation, breadcrumbs, keyboard-accessible route search, and profile menu
+- Persisted light/dark theme and accessible focus/skip-navigation behavior
+- Functional profile, security, password, sign-out, and sign-out-all-devices routes
+- Role-specific CEO, supervisor, and employee dashboard presentations
+- Real MongoDB-backed metrics instead of fabricated revenue, project, or task numbers
+- CEO company-wide account, role-distribution, active-session, and audit summaries
+- Supervisor metrics restricted to authorized departments and their team activity
+- Employee-only account, profile completion, session, security, and activity summaries
+- Recharts visualization, loading skeletons, empty states, errors, and retry behavior
+- Route-level code splitting so dashboard/chart code does not block the initial login bundle
 
 No live credentials, production data, or demo accounts are committed.
 
@@ -139,6 +153,7 @@ second CEO after company accounts exist.
 | `POST`  | `/api/v1/users`                | CEO or `users:create` permission           |
 | `GET`   | `/api/v1/users/:userId`        | Self, authorized supervisor, or CEO        |
 | `PATCH` | `/api/v1/users/:userId/role`   | CEO or `roles:manage` permission           |
+| `GET`   | `/api/v1/dashboard`            | Authenticated and role-scoped              |
 
 ## Security and environment rules
 
@@ -170,8 +185,8 @@ second CEO after company accounts exist.
 1. **Foundation (complete):** monorepo, dependencies, MongoDB, environment, API baseline.
 2. **Identity and authorization (complete):** login/logout, refresh rotation, session management,
    RBAC/resource permissions, security audit events, frontend auth flow, and tests.
-3. **Application shell and dashboards:** design system, navigation, shared API layer, notification
-   shell, and CEO/supervisor/employee dashboards.
+3. **Application shell and dashboards (complete):** responsive navigation, themes, shared API
+   layer, account routes, and real CEO/supervisor/employee dashboards.
 4. **Organization and HR:** employees, departments, teams, reporting hierarchy, documents, and
    compensation access controls.
 5. **Sales and clients:** leads, follow-ups, proposals, pipeline, conversion, and client records.

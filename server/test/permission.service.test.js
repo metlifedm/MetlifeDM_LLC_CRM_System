@@ -27,6 +27,8 @@ test('employees may read themselves but not other employees', () => {
 
   assert.equal(canReadUser(employee, { _id: employeeId }), true);
   assert.equal(canReadUser(employee, { _id: new mongoose.Types.ObjectId() }), false);
+  assert.equal(hasPermission(employee, PERMISSIONS.DASHBOARD_VIEW), true);
+  assert.equal(hasPermission(employee, PERMISSIONS.USERS_CREATE), false);
 });
 
 test('supervisors are restricted to authorized departments', () => {
