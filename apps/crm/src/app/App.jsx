@@ -24,6 +24,21 @@ const SecurityPage = lazy(() =>
     default: module.SecurityPage,
   })),
 );
+const EmployeesPage = lazy(() =>
+  import('../features/organization/EmployeesPage.jsx').then((module) => ({
+    default: module.EmployeesPage,
+  })),
+);
+const DepartmentsPage = lazy(() =>
+  import('../features/organization/DepartmentsPage.jsx').then((module) => ({
+    default: module.DepartmentsPage,
+  })),
+);
+const TeamsPage = lazy(() =>
+  import('../features/organization/TeamsPage.jsx').then((module) => ({
+    default: module.TeamsPage,
+  })),
+);
 
 function RouteLoading() {
   return (
@@ -68,6 +83,9 @@ export function App() {
             }
           >
             <Route index element={<DashboardPage />} />
+            <Route path="employees" element={<EmployeesPage />} />
+            <Route path="departments" element={<DepartmentsPage />} />
+            <Route path="teams" element={<TeamsPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="security" element={<SecurityPage />} />
             <Route path="change-password" element={<ChangePasswordPage />} />

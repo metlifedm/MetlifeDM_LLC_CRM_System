@@ -1,7 +1,8 @@
 # MetlifeDM CRM
 
 Enterprise CRM and business management platform for MetlifeDM LLC. This npm-workspaces monorepo
-contains the completed Phase 1 foundation, Phase 2 identity system, and Phase 3 CRM workspace.
+contains the completed platform foundation, identity system, CRM workspace, and organization/HR
+core through Phase 4.
 
 ## Completed phases
 
@@ -43,6 +44,20 @@ contains the completed Phase 1 foundation, Phase 2 identity system, and Phase 3 
 - Employee-only account, profile completion, session, security, and activity summaries
 - Recharts visualization, loading skeletons, empty states, errors, and retry behavior
 - Route-level code splitting so dashboard/chart code does not block the initial login bundle
+
+### Phase 4: employees, departments, and teams
+
+- Searchable, filtered, paginated employee directory with role-scoped results
+- Secure employee onboarding with generated employee IDs and forced temporary-password changes
+- Employment details, job titles, contact information, locations, skills, managers, and status
+- Self-service profile fields, supervisor department controls, and CEO-wide management
+- Immutable employee profile and team-allocation history
+- Department creation, manager assignment, soft archival, and member/team counts
+- Department-specific designations with levels and active/inactive management
+- Team creation, supervisors, scoped member allocation, removal, editing, and archival
+- Backend resource checks for CEO, authorized supervisors, and employee self/team access
+- Audit events and refresh-session revocation for sensitive account changes
+- Fully functional responsive Employees, Departments, Teams, and populated My Profile screens
 
 No live credentials, production data, or demo accounts are committed.
 
@@ -155,6 +170,23 @@ second CEO after company accounts exist.
 | `PATCH` | `/api/v1/users/:userId/role`   | CEO or `roles:manage` permission           |
 | `GET`   | `/api/v1/dashboard`            | Authenticated and role-scoped              |
 
+### Organization API
+
+| Method         | Endpoint                                         | Purpose                        |
+| -------------- | ------------------------------------------------ | ------------------------------ |
+| `GET`, `POST`  | `/api/v1/employees`                              | List or onboard employees      |
+| `GET`, `PATCH` | `/api/v1/employees/:employeeId`                  | View or update scoped profile  |
+| `DELETE`       | `/api/v1/employees/:employeeId`                  | Soft-archive employee          |
+| `GET`          | `/api/v1/employees/:employeeId/history`          | Immutable profile history      |
+| `GET`, `POST`  | `/api/v1/departments`                            | List or create departments     |
+| `GET`, `PATCH` | `/api/v1/departments/:departmentId`              | Department details/updates     |
+| `DELETE`       | `/api/v1/departments/:departmentId`              | Safe department archival       |
+| `GET`, `POST`  | `/api/v1/departments/:departmentId/designations` | Manage department designations |
+| `GET`, `POST`  | `/api/v1/teams`                                  | List or create teams           |
+| `GET`, `PATCH` | `/api/v1/teams/:teamId`                          | Team details/updates           |
+| `POST`         | `/api/v1/teams/:teamId/members`                  | Allocate department employees  |
+| `DELETE`       | `/api/v1/teams/:teamId/members/:employeeId`      | Remove a team allocation       |
+
 ## Security and environment rules
 
 - Server secrets belong only in `server/.env`; every client-side `VITE_*` value is public.
@@ -187,8 +219,8 @@ second CEO after company accounts exist.
    RBAC/resource permissions, security audit events, frontend auth flow, and tests.
 3. **Application shell and dashboards (complete):** responsive navigation, themes, shared API
    layer, account routes, and real CEO/supervisor/employee dashboards.
-4. **Organization and HR:** employees, departments, teams, reporting hierarchy, documents, and
-   compensation access controls.
+4. **Organization and HR (complete):** employees, departments, designations, teams, reporting
+   hierarchy, employment profiles, scoped management, and immutable history.
 5. **Sales and clients:** leads, follow-ups, proposals, pipeline, conversion, and client records.
 6. **Projects and tasks:** projects, milestones, assignment, review workflows, time, and history.
 7. **Workforce operations:** attendance, schedules, leave, payroll records, and company calendar.

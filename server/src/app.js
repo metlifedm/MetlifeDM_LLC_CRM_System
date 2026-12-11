@@ -10,8 +10,11 @@ import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
 import { authRouter } from './routes/auth.routes.js';
 import { dashboardRouter } from './routes/dashboard.routes.js';
+import { departmentRouter } from './routes/department.routes.js';
+import { employeeRouter } from './routes/employee.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 import { userRouter } from './routes/user.routes.js';
+import { teamRouter } from './routes/team.routes.js';
 
 function validateOrigin(origin, callback) {
   if (!origin || env.corsOrigins.includes(origin)) {
@@ -74,6 +77,9 @@ export function createApp() {
   app.use(`${env.apiPrefix}/health`, healthRouter);
   app.use(`${env.apiPrefix}/auth`, authRouter);
   app.use(`${env.apiPrefix}/dashboard`, dashboardRouter);
+  app.use(`${env.apiPrefix}/employees`, employeeRouter);
+  app.use(`${env.apiPrefix}/departments`, departmentRouter);
+  app.use(`${env.apiPrefix}/teams`, teamRouter);
   app.use(`${env.apiPrefix}/users`, userRouter);
 
   app.use(notFoundHandler);

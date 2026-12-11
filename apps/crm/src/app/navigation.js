@@ -1,4 +1,4 @@
-import { Gauge, LockKeyhole, UserRound } from 'lucide-react';
+import { Building2, Gauge, LockKeyhole, Network, UserRound, UsersRound } from 'lucide-react';
 
 export const navigationItems = Object.freeze([
   {
@@ -6,6 +6,27 @@ export const navigationItems = Object.freeze([
     description: 'Overview and activity',
     path: '/',
     icon: Gauge,
+    roles: ['ceo', 'supervisor', 'employee'],
+  },
+  {
+    label: 'Employees',
+    description: 'People and reporting profiles',
+    path: '/employees',
+    icon: UsersRound,
+    roles: ['ceo', 'supervisor', 'employee'],
+  },
+  {
+    label: 'Departments',
+    description: 'Departments and designations',
+    path: '/departments',
+    icon: Building2,
+    roles: ['ceo', 'supervisor', 'employee'],
+  },
+  {
+    label: 'Teams',
+    description: 'Teams and member allocation',
+    path: '/teams',
+    icon: Network,
     roles: ['ceo', 'supervisor', 'employee'],
   },
   {

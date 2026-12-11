@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { ALL_PERMISSIONS, USER_ROLES, USER_STATUSES } from '../constants/auth.constants.js';
+import { EMPLOYMENT_STATUSES, EMPLOYMENT_TYPES } from '../constants/organization.constants.js';
 
 const { Schema } = mongoose;
 
@@ -7,6 +8,27 @@ const permissionOverridesSchema = new Schema(
   {
     grants: [{ type: String, enum: ALL_PERMISSIONS }],
     denials: [{ type: String, enum: ALL_PERMISSIONS }],
+  },
+  { _id: false },
+);
+
+const addressSchema = new Schema(
+  {
+    line1: { type: String, trim: true, maxlength: 160 },
+    line2: { type: String, trim: true, maxlength: 160 },
+    city: { type: String, trim: true, maxlength: 80 },
+    state: { type: String, trim: true, maxlength: 80 },
+    postalCode: { type: String, trim: true, maxlength: 24 },
+    country: { type: String, trim: true, maxlength: 80 },
+  },
+  { _id: false },
+);
+
+const emergencyContactSchema = new Schema(
+  {
+    name: { type: String, trim: true, maxlength: 120 },
+    relationship: { type: String, trim: true, maxlength: 80 },
+    phone: { type: String, trim: true, maxlength: 32 },
   },
   { _id: false },
 );
@@ -48,8 +70,34 @@ const userSchema = new Schema(
       index: true,
     },
     department: { type: Schema.Types.ObjectId, ref: 'Department', index: true },
+    designation: { type: Schema.Types.ObjectId, ref: 'Designation', index: true },
+    primaryTeam: { type: Schema.Types.ObjectId, ref: 'Team', index: true },
+    teams: [{ type: Schema.Types.ObjectId, ref: 'Team' }],
     authorizedDepartments: [{ type: Schema.Types.ObjectId, ref: 'Department' }],
     manager: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+    jobTitle: { type: String, trim: true, maxlength: 120 },
+    phone: { type: String, trim: true, maxlength: 32 },
+    personalEmail: { type: String, trim: true, lowercase: true, maxlength: 254 },
+    joiningDate: { type: Date },
+    employmentStatus: {
+      type: String,
+      enum: Object.values(EMPLOYMENT_STATUSES),
+      default: EMPLOYMENT_STATUSES.ACTIVE,
+      index: true,
+    },
+    employmentType: {
+      type: String,
+      enum: Object.values(EMPLOYMENT_TYPES),
+      default: EMPLOYMENT_TYPES.FULL_TIME,
+    },
+    workLocation: { type: String, trim: true, maxlength: 120 },
+    skills: [{ type: String, trim: true, maxlength: 80 }],
+    address: addressSchema,
+    emergencyContact: emergencyContactSchema,
+    avatar: {
+      url: { type: String, trim: true, maxlength: 2048 },
+      publicId: { type: String, trim: true, maxlength: 255, select: false },
+    },
     permissionOverrides: { type: permissionOverridesSchema, default: () => ({}) },
     mustChangePassword: { type: Boolean, default: false },
     passwordChangedAt: { type: Date },
@@ -85,5 +133,7 @@ userSchema.virtual('fullName').get(function fullName() {
 
 userSchema.index({ role: 1, status: 1, archivedAt: 1 });
 userSchema.index({ department: 1, status: 1, archivedAt: 1 });
+userSchema.index({ teams: 1, employmentStatus: 1, archivedAt: 1 });
+userSchema.index({ firstName: 'text', lastName: 'text', email: 'text', employeeId: 'text' });
 
 export const User = mongoose.model('User', userSchema);
