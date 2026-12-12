@@ -38,6 +38,8 @@ export const communicationApi = {
 export const notificationsApi = {
   list: (query) => apiRequest(`/notifications${qs(query)}`),
   read: (id) => apiRequest(`/notifications/${id}/read`, { method: 'PATCH' }),
+  readSection: (section) =>
+    apiRequest(`/notifications/sections/${encodeURIComponent(section)}/read`, { method: 'PATCH' }),
   readAll: () => apiRequest('/notifications/read-all', { method: 'POST' }),
   preferences: () => apiRequest('/notifications/preferences/me'),
   updatePreferences: (body) =>

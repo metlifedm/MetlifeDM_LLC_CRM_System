@@ -4,6 +4,7 @@ import {
   ANNOUNCEMENT_AUDIENCES,
   ANNOUNCEMENT_PRIORITIES,
   CONVERSATION_TYPES,
+  NOTIFICATION_SECTIONS,
 } from '../constants/communication.constants.js';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid ID');
@@ -127,6 +128,10 @@ export const notificationListSchema = z.object({
 
 export const notificationIdSchema = z.object({
   params: z.object({ notificationId: objectId }),
+});
+
+export const notificationSectionSchema = z.object({
+  params: z.object({ section: z.enum(Object.values(NOTIFICATION_SECTIONS)) }),
 });
 
 const preferenceChannels = z

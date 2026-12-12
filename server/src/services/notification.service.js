@@ -1,4 +1,4 @@
-import { NOTIFICATION_TYPES } from '../constants/communication.constants.js';
+import { NOTIFICATION_SECTIONS, NOTIFICATION_TYPES } from '../constants/communication.constants.js';
 import { logger } from '../config/logger.js';
 import { NotificationPreference } from '../models/notification-preference.model.js';
 import { Notification } from '../models/notification.model.js';
@@ -17,11 +17,99 @@ const preferenceKeys = {
   [NOTIFICATION_TYPES.SYSTEM]: 'system',
 };
 
+const sectionByType = {
+  [NOTIFICATION_TYPES.MESSAGE]: NOTIFICATION_SECTIONS.MESSAGES,
+  [NOTIFICATION_TYPES.ANNOUNCEMENT]: NOTIFICATION_SECTIONS.ANNOUNCEMENTS,
+  [NOTIFICATION_TYPES.TASK]: NOTIFICATION_SECTIONS.TASKS,
+  [NOTIFICATION_TYPES.LEAVE]: NOTIFICATION_SECTIONS.LEAVE,
+  [NOTIFICATION_TYPES.PROJECT]: NOTIFICATION_SECTIONS.PROJECTS,
+  [NOTIFICATION_TYPES.FINANCE]: NOTIFICATION_SECTIONS.FINANCE,
+  [NOTIFICATION_TYPES.SYSTEM]: NOTIFICATION_SECTIONS.SYSTEM,
+};
+
+const routeBySection = Object.fromEntries(
+  Object.values(NOTIFICATION_SECTIONS)
+    .filter((section) => section !== NOTIFICATION_SECTIONS.SYSTEM)
+    .map((section) => [section, `/${section}`]),
+);
+
+function escapeRegularExpression(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function notificationSectionFrom({ section, link, type }) {
+  if (Object.values(NOTIFICATION_SECTIONS).includes(section)) return section;
+  const pathname = typeof link === 'string' ? link.split(/[?#]/, 1)[0] : '';
+  const matched = Object.entries(routeBySection).find(
+    ([, route]) => pathname === route || pathname.startsWith(`${route}/`),
+  );
+  return matched?.[0] ?? sectionByType[type] ?? NOTIFICATION_SECTIONS.SYSTEM;
+}
+
+function legacySectionFilter(section) {
+  const route = routeBySection[section];
+  if (!route) {
+    return {
+      section: { $exists: false },
+      type: NOTIFICATION_TYPES.SYSTEM,
+    };
+  }
+  const matchingTypes = Object.entries(sectionByType)
+    .filter(([, destination]) => destination === section)
+    .map(([type]) => type);
+  return {
+    section: { $exists: false },
+    $or: [
+      { link: { $regex: `^${escapeRegularExpression(route)}(?:[/?#]|$)` } },
+      ...(matchingTypes.length ? [{ type: { $in: matchingTypes } }] : []),
+    ],
+  };
+}
+
+function unreadSummaryPipeline(recipient) {
+  const legacySection = {
+    $switch: {
+      branches: Object.entries(routeBySection).map(([section, route]) => ({
+        case: {
+          $regexMatch: {
+            input: { $ifNull: ['$link', ''] },
+            regex: `^${escapeRegularExpression(route)}(?:[/?#]|$)`,
+          },
+        },
+        then: section,
+      })),
+      default: {
+        $switch: {
+          branches: Object.entries(sectionByType).map(([type, section]) => ({
+            case: { $eq: ['$type', type] },
+            then: section,
+          })),
+          default: NOTIFICATION_SECTIONS.SYSTEM,
+        },
+      },
+    },
+  };
+  return [
+    { $match: { recipient, readAt: null } },
+    { $project: { section: { $ifNull: ['$section', legacySection] } } },
+    { $group: { _id: '$section', count: { $sum: 1 } } },
+  ];
+}
+
 function uniqueIds(values) {
   return [...new Set(values.filter(Boolean).map((value) => value.toString()))];
 }
 
-async function persistNotifications({ recipients, type, title, body, link, entityType, entityId }) {
+async function persistNotifications({
+  recipients,
+  type,
+  section,
+  title,
+  body,
+  link,
+  entityType,
+  entityId,
+}) {
   const recipientIds = uniqueIds(recipients);
   if (!recipientIds.length) return [];
   const preferences = await NotificationPreference.find({ user: { $in: recipientIds } }).lean();
@@ -35,6 +123,7 @@ async function persistNotifications({ recipients, type, title, body, link, entit
         inAppRecipients.map((recipient) => ({
           recipient,
           type,
+          section: notificationSectionFrom({ section, link, type }),
           title,
           body,
           link,
@@ -78,17 +167,27 @@ export async function createNotifications(input) {
 export async function listNotifications(query, user) {
   const filter = { recipient: user._id };
   if (query.unread) filter.readAt = null;
-  const [notifications, total, unread] = await Promise.all([
+  const [notifications, total, unreadSummary] = await Promise.all([
     Notification.find(filter)
       .sort({ createdAt: -1 })
       .skip((query.page - 1) * query.limit)
-      .limit(query.limit),
+      .limit(query.limit)
+      .lean(),
     Notification.countDocuments(filter),
-    Notification.countDocuments({ recipient: user._id, readAt: null }),
+    Notification.aggregate(unreadSummaryPipeline(user._id)),
   ]);
+  const unreadBySection = unreadSummary.reduce((summary, item) => {
+    summary[item._id] = item.count;
+    return summary;
+  }, {});
+  const unread = unreadSummary.reduce((count, item) => count + item.count, 0);
   return {
-    notifications,
+    notifications: notifications.map((notification) => ({
+      ...notification,
+      section: notificationSectionFrom(notification),
+    })),
     unread,
+    unreadBySection,
     pagination: {
       page: query.page,
       limit: query.limit,
@@ -103,13 +202,30 @@ export async function markNotificationRead(id, user) {
     { _id: id, recipient: user._id },
     { $set: { readAt: new Date() } },
     { new: true },
-  );
+  ).lean();
   if (!notification)
     throw new AppError('Notification was not found', {
       statusCode: 404,
       code: 'NOTIFICATION_NOT_FOUND',
     });
+  emitToUser(user._id.toString(), 'notification:read', {
+    notificationId: notification._id.toString(),
+    section: notificationSectionFrom(notification),
+  });
   return notification;
+}
+
+export async function markNotificationSectionRead(section, user) {
+  const result = await Notification.updateMany(
+    {
+      recipient: user._id,
+      readAt: null,
+      $or: [{ section }, legacySectionFilter(section)],
+    },
+    { $set: { readAt: new Date() } },
+  );
+  emitToUser(user._id.toString(), 'notification:section-read', { section });
+  return result.modifiedCount;
 }
 
 export async function markAllNotificationsRead(user) {
@@ -117,8 +233,15 @@ export async function markAllNotificationsRead(user) {
     { recipient: user._id, readAt: null },
     { $set: { readAt: new Date() } },
   );
+  emitToUser(user._id.toString(), 'notification:all-read');
   return result.modifiedCount;
 }
+
+export const notificationInternals = {
+  notificationSectionFrom,
+  legacySectionFilter,
+  unreadSummaryPipeline,
+};
 
 export async function getNotificationPreferences(user) {
   return NotificationPreference.findOneAndUpdate(

@@ -32,3 +32,25 @@ export const NOTIFICATION_TYPES = Object.freeze({
   FINANCE: 'finance',
   SYSTEM: 'system',
 });
+
+export const NOTIFICATION_SECTIONS = Object.freeze({
+  DASHBOARD: 'dashboard',
+  LEADS: 'leads',
+  CLIENTS: 'clients',
+  PROJECTS: 'projects',
+  TASKS: 'tasks',
+  ATTENDANCE: 'attendance',
+  LEAVE: 'leave',
+  HR: 'hr',
+  MESSAGES: 'messages',
+  ANNOUNCEMENTS: 'announcements',
+  FINANCE: 'finance',
+  DOCUMENTS: 'documents',
+  REPORTS: 'reports',
+  EMPLOYEES: 'employees',
+  DEPARTMENTS: 'departments',
+  TEAMS: 'teams',
+  PROFILE: 'profile',
+  SECURITY: 'security',
+  SYSTEM: 'system',
+});

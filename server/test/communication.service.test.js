@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import mongoose from 'mongoose';
 import { PERMISSIONS, USER_ROLES } from '../src/constants/auth.constants.js';
 import { NotificationPreference } from '../src/models/notification-preference.model.js';
+import { notificationInternals } from '../src/services/notification.service.js';
 import { hasPermission } from '../src/services/permission.service.js';
 import {
   createAnnouncementSchema,
   createConversationSchema,
+  notificationSectionSchema,
   updateNotificationPreferencesSchema,
 } from '../src/validation/communication.schemas.js';
 
@@ -17,6 +19,30 @@ test('all authenticated company roles receive communication and notification per
     assert.equal(hasPermission(user, PERMISSIONS.ANNOUNCEMENTS_READ), true);
     assert.equal(hasPermission(user, PERMISSIONS.NOTIFICATIONS_READ_SELF), true);
   }
+});
+
+test('notifications resolve to their destination sidebar section', () => {
+  assert.equal(
+    notificationInternals.notificationSectionFrom({ link: '/leads?stage=new', type: 'system' }),
+    'leads',
+  );
+  assert.equal(
+    notificationInternals.notificationSectionFrom({ link: '/projects/123', type: 'system' }),
+    'projects',
+  );
+  assert.equal(notificationInternals.notificationSectionFrom({ type: 'task' }), 'tasks');
+  assert.equal(
+    notificationInternals.notificationSectionFrom({ section: 'clients', type: 'system' }),
+    'clients',
+  );
+});
+
+test('notification section read contract only accepts known CRM sections', () => {
+  assert.equal(
+    notificationSectionSchema.safeParse({ params: { section: 'finance' } }).success,
+    true,
+  );
+  assert.equal(notificationSectionSchema.safeParse({ params: { section: '$all' } }).success, false);
 });
 
 test('announcement publishing permissions preserve management boundaries', () => {

@@ -4,6 +4,7 @@ import {
   listNotificationsController,
   readAllNotificationsController,
   readNotificationController,
+  readNotificationSectionController,
   updateNotificationPreferencesController,
 } from '../controllers/communication.controller.js';
 import { PERMISSIONS } from '../constants/auth.constants.js';
@@ -16,6 +17,7 @@ import { validate } from '../middleware/validate.middleware.js';
 import {
   notificationIdSchema,
   notificationListSchema,
+  notificationSectionSchema,
   updateNotificationPreferencesSchema,
 } from '../validation/communication.schemas.js';
 
@@ -31,6 +33,12 @@ notificationRouter.post(
   '/read-all',
   authorize(PERMISSIONS.NOTIFICATIONS_READ_SELF),
   readAllNotificationsController,
+);
+notificationRouter.patch(
+  '/sections/:section/read',
+  authorize(PERMISSIONS.NOTIFICATIONS_READ_SELF),
+  validate(notificationSectionSchema),
+  readNotificationSectionController,
 );
 notificationRouter.patch(
   '/:notificationId/read',

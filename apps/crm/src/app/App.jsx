@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthInitializer, ProtectedRoute, RequireRole } from '../features/auth/AuthGate.jsx';
 import { LoginPage } from '../features/auth/LoginPage.jsx';
+import { NotificationProvider } from '../features/communication/NotificationProvider.jsx';
 import { CrmLayout } from '../layouts/CrmLayout.jsx';
 
 const ChangePasswordPage = lazy(() =>
@@ -145,7 +146,9 @@ export function App() {
           <Route
             element={
               <ProtectedRoute>
-                <CrmLayout />
+                <NotificationProvider>
+                  <CrmLayout />
+                </NotificationProvider>
               </ProtectedRoute>
             }
           >

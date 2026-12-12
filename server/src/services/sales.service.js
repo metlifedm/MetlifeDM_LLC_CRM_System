@@ -1,11 +1,13 @@
 import mongoose from 'mongoose';
 import { PERMISSIONS } from '../constants/auth.constants.js';
+import { NOTIFICATION_SECTIONS, NOTIFICATION_TYPES } from '../constants/communication.constants.js';
 import { Client } from '../models/client.model.js';
 import { Lead } from '../models/lead.model.js';
 import { User } from '../models/user.model.js';
 import { AppError } from '../utils/app-error.js';
 import { recordAuditEvent } from './audit.service.js';
 import { hasPermission } from './permission.service.js';
+import { createNotifications } from './notification.service.js';
 import { nextSequence } from './sequence.service.js';
 import { canManageScoped, clientScope, leadScope } from './work-access.service.js';
 
@@ -25,6 +27,9 @@ function regex(value) {
 }
 function paginated(page, limit, total) {
   return { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) };
+}
+function idOf(value) {
+  return (value?._id ?? value)?.toString();
 }
 
 export async function listLeads(query, user) {
@@ -82,6 +87,17 @@ export async function createLead(input, user, context) {
     targetId: lead._id,
     ...context,
   });
+  if (lead.assignedTo && idOf(lead.assignedTo) !== idOf(user))
+    await createNotifications({
+      recipients: [lead.assignedTo],
+      type: NOTIFICATION_TYPES.SYSTEM,
+      section: NOTIFICATION_SECTIONS.LEADS,
+      title: `New lead assigned: ${lead.title}`,
+      body: `${lead.leadNumber} has been assigned to you.`,
+      link: '/leads',
+      entityType: 'Lead',
+      entityId: lead._id,
+    });
   return lead.populate(leadPopulate);
 }
 
@@ -114,6 +130,17 @@ export async function updateLead(id, input, user, context) {
     metadata: { fields: Object.keys(input) },
     ...context,
   });
+  if (lead.assignedTo && idOf(lead.assignedTo) !== idOf(user))
+    await createNotifications({
+      recipients: [lead.assignedTo],
+      type: NOTIFICATION_TYPES.SYSTEM,
+      section: NOTIFICATION_SECTIONS.LEADS,
+      title: `Lead updated: ${lead.title}`,
+      body: `${lead.leadNumber}: ${Object.keys(input).join(', ')} updated.`,
+      link: '/leads',
+      entityType: 'Lead',
+      entityId: lead._id,
+    });
   return lead.populate(leadPopulate);
 }
 
@@ -177,6 +204,17 @@ export async function convertLead(id, input, user, context) {
     metadata: { leadId: id },
     ...context,
   });
+  if (client.accountManager && idOf(client.accountManager) !== idOf(user))
+    await createNotifications({
+      recipients: [client.accountManager],
+      type: NOTIFICATION_TYPES.SYSTEM,
+      section: NOTIFICATION_SECTIONS.CLIENTS,
+      title: `New client account: ${client.name}`,
+      body: `${client.clientNumber} was created from a converted lead.`,
+      link: '/clients',
+      entityType: 'Client',
+      entityId: client._id,
+    });
   return client.populate(clientPopulate);
 }
 
@@ -228,6 +266,17 @@ export async function createClient(input, user, context) {
     targetId: client._id,
     ...context,
   });
+  if (client.accountManager && idOf(client.accountManager) !== idOf(user))
+    await createNotifications({
+      recipients: [client.accountManager],
+      type: NOTIFICATION_TYPES.SYSTEM,
+      section: NOTIFICATION_SECTIONS.CLIENTS,
+      title: `New client assigned: ${client.name}`,
+      body: `${client.clientNumber} has been assigned to you.`,
+      link: '/clients',
+      entityType: 'Client',
+      entityId: client._id,
+    });
   return client.populate(clientPopulate);
 }
 
@@ -256,5 +305,16 @@ export async function updateClient(id, input, user, context) {
     metadata: { fields: Object.keys(input) },
     ...context,
   });
+  if (client.accountManager && idOf(client.accountManager) !== idOf(user))
+    await createNotifications({
+      recipients: [client.accountManager],
+      type: NOTIFICATION_TYPES.SYSTEM,
+      section: NOTIFICATION_SECTIONS.CLIENTS,
+      title: `Client updated: ${client.name}`,
+      body: `${client.clientNumber}: ${Object.keys(input).join(', ')} updated.`,
+      link: '/clients',
+      entityType: 'Client',
+      entityId: client._id,
+    });
   return client.populate(clientPopulate);
 }

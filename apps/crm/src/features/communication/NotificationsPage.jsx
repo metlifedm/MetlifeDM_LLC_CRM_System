@@ -1,5 +1,5 @@
 import { Bell, CheckCheck, Mail, Save } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   EmptyState,
@@ -7,68 +7,54 @@ import {
   LoadingState,
   PageHeader,
 } from '../../components/OrganizationUI.jsx';
-import { getRealtimeSocket } from '../../services/realtime.js';
 import { notificationsApi } from './communication.service.js';
+import { useNotifications } from './notification-context.js';
 
 const channels = ['messages', 'announcements', 'tasks', 'leave', 'projects', 'finance', 'system'];
 
 export function NotificationsPage() {
   const navigate = useNavigate();
-  const [items, setItems] = useState([]);
-  const [unread, setUnread] = useState(0);
+  const {
+    items,
+    unread,
+    loading,
+    error: notificationError,
+    markRead,
+    markAllRead,
+  } = useNotifications();
   const [preferences, setPreferences] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [preferencesLoading, setPreferencesLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const load = useCallback(async () => {
-    setLoading(true);
+  useEffect(() => {
+    let active = true;
+    notificationsApi
+      .preferences()
+      .then((data) => {
+        if (active) setPreferences(data.preferences);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      })
+      .finally(() => {
+        if (active) setPreferencesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  async function openItem(item) {
     try {
-      const [notificationData, preferenceData] = await Promise.all([
-        notificationsApi.list({ limit: 100 }),
-        notificationsApi.preferences(),
-      ]);
-      setItems(notificationData.notifications);
-      setUnread(notificationData.unread);
-      setPreferences(preferenceData.preferences);
+      await markRead(item);
+      if (item.link) navigate(item.link);
     } catch (requestError) {
       setError(requestError.message);
-    } finally {
-      setLoading(false);
     }
-  }, []);
-  useEffect(() => {
-    const timer = setTimeout(load, 0);
-    const socket = getRealtimeSocket();
-    const onNotification = (notification) => {
-      setItems((current) => [notification, ...current]);
-      setUnread((current) => current + 1);
-    };
-    socket.on('notification:new', onNotification);
-    return () => {
-      clearTimeout(timer);
-      socket.off('notification:new', onNotification);
-    };
-  }, [load]);
-  async function openItem(item) {
-    if (!item.readAt) {
-      await notificationsApi.read(item._id);
-      setUnread((value) => Math.max(0, value - 1));
-      setItems((current) =>
-        current.map((entry) =>
-          entry._id === item._id ? { ...entry, readAt: new Date().toISOString() } : entry,
-        ),
-      );
-    }
-    if (item.link) navigate(item.link);
   }
   async function readAll() {
     setBusy(true);
     try {
-      await notificationsApi.readAll();
-      setUnread(0);
-      setItems((current) =>
-        current.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() })),
-      );
+      await markAllRead();
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -113,8 +99,8 @@ export function NotificationsPage() {
           ) : null
         }
       />
-      <ErrorBanner message={error} />
-      {loading ? (
+      <ErrorBanner message={error || notificationError} />
+      {loading || preferencesLoading ? (
         <LoadingState />
       ) : (
         <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">

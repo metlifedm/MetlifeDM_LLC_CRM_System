@@ -17,6 +17,7 @@ import {
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  markNotificationSectionRead,
   updateNotificationPreferences,
 } from '../services/notification.service.js';
 import { asyncHandler } from '../utils/async-handler.js';
@@ -92,6 +93,10 @@ export const readNotificationController = asyncHandler(async (request, response)
 });
 export const readAllNotificationsController = asyncHandler(async (request, response) => {
   const updated = await markAllNotificationsRead(request.user);
+  response.status(200).json({ success: true, data: { updated } });
+});
+export const readNotificationSectionController = asyncHandler(async (request, response) => {
+  const updated = await markNotificationSectionRead(request.params.section, request.user);
   response.status(200).json({ success: true, data: { updated } });
 });
 export const getNotificationPreferencesController = asyncHandler(async (request, response) => {

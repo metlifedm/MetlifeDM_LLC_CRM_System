@@ -8,20 +8,27 @@ import {
   Search,
   ShieldCheck,
   Sun,
+  UserRound,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { getNavigationForRole, getRouteLabel } from '../app/navigation.js';
+import {
+  getNavigationForRole,
+  getNotificationSectionForPath,
+  getRouteLabel,
+} from '../app/navigation.js';
 import { logoutUser } from '../features/auth/auth.slice.js';
 import { NotificationCenter } from '../features/communication/NotificationCenter.jsx';
+import { useNotifications } from '../features/communication/notification-context.js';
 
 function initials(user) {
   return `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase() || 'MD';
 }
 
 function SidebarContent({ collapsed, navigation, onNavigate, onToggle }) {
+  const { unreadBySection } = useNotifications();
   return (
     <>
       <div
@@ -52,12 +59,14 @@ function SidebarContent({ collapsed, navigation, onNavigate, onToggle }) {
         )}
         {navigation.map((item) => {
           const Icon = item.icon;
+          const section = getNotificationSectionForPath(item.path);
+          const notificationCount = unreadBySection[section] || 0;
           return (
             <NavLink
               key={item.path}
               end={item.path === '/'}
               className={({ isActive }) =>
-                `group flex items-center rounded-xl py-3 text-sm font-semibold transition ${
+                `group relative flex min-h-11 items-center rounded-xl py-2.5 text-sm font-semibold transition ${
                   collapsed ? 'justify-center px-2' : 'gap-3 px-3'
                 } ${
                   isActive
@@ -76,6 +85,16 @@ function SidebarContent({ collapsed, navigation, onNavigate, onToggle }) {
                     strokeWidth={1.8}
                   />
                   {!collapsed && <span>{item.label}</span>}
+                  {notificationCount > 0 && (
+                    <span
+                      className={`grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 text-[10px] font-black leading-5 text-white shadow-sm shadow-red-950/30 ${
+                        collapsed ? 'absolute right-0.5 top-0.5' : 'ml-auto'
+                      }`}
+                      aria-label={`${notificationCount} unread ${item.label} notifications`}
+                    >
+                      {notificationCount > 99 ? '99+' : notificationCount}
+                    </span>
+                  )}
                 </>
               )}
             </NavLink>
@@ -195,6 +214,21 @@ function Topbar({ navigation, onOpenMenu, theme, onThemeToggle }) {
   const location = useLocation();
   const user = useSelector((state) => state.auth.user);
   const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef(null);
+
+  useEffect(() => {
+    function closeProfile(event) {
+      if (event.key === 'Escape') setProfileOpen(false);
+      if (event.type === 'pointerdown' && !profileRef.current?.contains(event.target))
+        setProfileOpen(false);
+    }
+    document.addEventListener('pointerdown', closeProfile);
+    document.addEventListener('keydown', closeProfile);
+    return () => {
+      document.removeEventListener('pointerdown', closeProfile);
+      document.removeEventListener('keydown', closeProfile);
+    };
+  }, []);
 
   return (
     <header className="sticky top-0 z-30 flex h-20 items-center gap-4 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-xl sm:px-6 dark:border-slate-800 dark:bg-slate-900/90">
@@ -225,7 +259,7 @@ function Topbar({ navigation, onOpenMenu, theme, onThemeToggle }) {
         >
           {theme === 'dark' ? <Sun className="size-5" /> : <Moon className="size-5" />}
         </button>
-        <div className="relative">
+        <div ref={profileRef} className="relative">
           <button
             className="flex items-center gap-2 rounded-xl p-1.5 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800"
             type="button"
@@ -255,6 +289,14 @@ function Topbar({ navigation, onOpenMenu, theme, onThemeToggle }) {
               </div>
               <Link
                 className="mt-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
+                to="/profile"
+                onClick={() => setProfileOpen(false)}
+              >
+                <UserRound className="size-4" />
+                My profile
+              </Link>
+              <Link
+                className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700"
                 to="/security"
                 onClick={() => setProfileOpen(false)}
               >
@@ -295,6 +337,20 @@ export function CrmLayout() {
     localStorage.setItem('crm-theme', theme);
   }, [theme]);
 
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') setMobileOpen(false);
+    }
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileOpen]);
+
   function toggleSidebar() {
     setCollapsed((value) => {
       localStorage.setItem('crm-sidebar', value ? 'expanded' : 'collapsed');
@@ -312,7 +368,7 @@ export function CrmLayout() {
       </a>
       <div className="flex min-h-screen">
         <aside
-          className={`hidden shrink-0 flex-col bg-navy transition-[width] duration-300 lg:flex ${collapsed ? 'w-[76px]' : 'w-64'}`}
+          className={`sticky top-0 hidden h-screen shrink-0 flex-col overflow-hidden bg-navy transition-[width] duration-300 lg:flex ${collapsed ? 'w-[76px]' : 'w-64 xl:w-[17rem]'}`}
         >
           <SidebarContent collapsed={collapsed} navigation={navigation} onToggle={toggleSidebar} />
         </aside>
@@ -324,7 +380,7 @@ export function CrmLayout() {
               onClick={() => setMobileOpen(false)}
               aria-label="Close navigation"
             />
-            <aside className="relative flex h-full w-72 flex-col bg-navy shadow-2xl">
+            <aside className="relative flex h-full w-[min(20rem,88vw)] flex-col bg-navy shadow-2xl">
               <button
                 className="absolute right-3 top-5 z-10 grid size-9 place-items-center rounded-lg text-slate-300 hover:bg-white/10"
                 type="button"
@@ -341,7 +397,7 @@ export function CrmLayout() {
             </aside>
           </div>
         )}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-x-hidden">
           <Topbar
             navigation={navigation}
             onOpenMenu={() => setMobileOpen(true)}

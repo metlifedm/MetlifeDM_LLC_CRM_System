@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { NOTIFICATION_TYPES } from '../constants/communication.constants.js';
+import { NOTIFICATION_SECTIONS, NOTIFICATION_TYPES } from '../constants/communication.constants.js';
 
 const { Schema } = mongoose;
 
@@ -10,6 +10,13 @@ const notificationSchema = new Schema(
       type: String,
       enum: Object.values(NOTIFICATION_TYPES),
       default: NOTIFICATION_TYPES.SYSTEM,
+      required: true,
+      index: true,
+    },
+    section: {
+      type: String,
+      enum: Object.values(NOTIFICATION_SECTIONS),
+      default: NOTIFICATION_SECTIONS.SYSTEM,
       required: true,
       index: true,
     },
@@ -24,5 +31,6 @@ const notificationSchema = new Schema(
 );
 
 notificationSchema.index({ recipient: 1, readAt: 1, createdAt: -1 });
+notificationSchema.index({ recipient: 1, section: 1, readAt: 1 });
 
 export const Notification = mongoose.model('Notification', notificationSchema);

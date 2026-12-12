@@ -126,6 +126,19 @@ export async function createProject(input, user, context) {
     targetId: project._id,
     ...context,
   });
+  const projectRecipients = [project.manager, ...project.members]
+    .map(idOf)
+    .filter((recipient) => recipient && recipient !== idOf(user));
+  if (projectRecipients.length)
+    await createNotifications({
+      recipients: projectRecipients,
+      type: NOTIFICATION_TYPES.PROJECT,
+      title: `New project: ${project.name}`,
+      body: `${project.projectNumber} has been assigned to you.`,
+      link: '/projects',
+      entityType: 'Project',
+      entityId: project._id,
+    });
   return project.populate(projectPopulate);
 }
 

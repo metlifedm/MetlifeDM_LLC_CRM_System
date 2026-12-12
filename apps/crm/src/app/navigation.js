@@ -164,3 +164,14 @@ export function getRouteLabel(pathname) {
   if (pathname === '/change-password') return 'Change password';
   return navigationItems.find((item) => item.path === pathname)?.label ?? 'Dashboard';
 }
+
+export function getNotificationSectionForPath(pathname) {
+  const cleanPath = pathname.split(/[?#]/, 1)[0].replace(/\/$/, '') || '/';
+  if (cleanPath === '/change-password') return 'security';
+  if (cleanPath === '/notifications') return 'system';
+  const item = navigationItems.find(
+    ({ path }) => path === cleanPath || (path !== '/' && cleanPath.startsWith(`${path}/`)),
+  );
+  if (!item) return undefined;
+  return item.path === '/' ? 'dashboard' : item.path.slice(1);
+}
