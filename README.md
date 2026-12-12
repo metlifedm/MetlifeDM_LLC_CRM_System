@@ -5,6 +5,29 @@ contains the completed platform foundation, identity system, CRM workspace, orga
 sales/delivery operations, workforce HR operations, communication, finance, and release hardening
 through Phase 9.
 
+## Documentation map
+
+- [Completed phases](#completed-phases)
+- [CRM workspace user guide](#crm-workspace-user-guide)
+  - [Workspace layout](#workspace-layout)
+  - [Roles and data scope](#roles-and-data-scope)
+  - [Sidebar menu reference](#sidebar-menu-reference)
+  - [First-time company setup workflow](#first-time-company-setup-workflow)
+  - [Sales-to-delivery workflow](#sales-to-delivery-workflow)
+  - [Task lifecycle](#task-lifecycle)
+  - [Attendance and leave workflow](#attendance-and-leave-workflow)
+  - [Communication and notification workflow](#communication-and-notification-workflow)
+  - [Finance, documents, and reporting workflow](#finance-documents-and-reporting-workflow)
+  - [Production request and authorization path](#production-request-and-authorization-path)
+- [Repository structure](#repository-structure)
+- [Setup](#setup)
+- [Create the initial CEO](#create-the-initial-ceo)
+- [Identity and business APIs](#identity-api)
+- [Security and environment rules](#security-and-environment-rules)
+- [Commands](#commands)
+- [Production deployment](#production-deployment)
+- [Troubleshooting](#troubleshooting)
+
 ## Completed phases
 
 ### Phase 1: foundation
@@ -92,9 +115,10 @@ through Phase 9.
 - JWT-authenticated Socket.IO handshakes that reconnect safely after access-token rotation
 - Company, department, team, and role announcements with priorities, expiry, pinning, and reads
 - CEO company-wide publishing and supervisor publishing restricted to authorized departments/teams
-- Persistent notification inbox with unread badges, mark-read controls, and delivery preferences
-- Automatic notifications for messages, announcements, task assignment/workflow, project updates,
-  leave applications, and leave decisions
+- Persistent notification inbox with global and per-sidebar-module unread badges, section-aware
+  mark-read controls, and delivery preferences
+- Automatic notifications for messages, announcements, lead/client assignments, task
+  assignment/workflow, project updates, leave applications, finance events, and leave decisions
 - Optional opt-in Brevo email delivery while in-app notifications remain fully functional without it
 - Responsive Messages, Announcements, and Notifications screens with live topbar alerts
 
@@ -128,25 +152,279 @@ through Phase 9.
 
 No live credentials, production data, or demo accounts are committed.
 
+## CRM workspace user guide
+
+The CRM is one role-aware workspace. The same route can show different records and actions because
+the API applies company, department, assignment, and self-service scopes after authentication. A
+hidden button is only a usability feature; the server repeats every permission and resource check.
+
+### Workspace layout
+
+```mermaid
+flowchart TB
+  Login["Secure sign in"] --> Shell["CRM application shell"]
+  Shell --> Sidebar["Sidebar navigation"]
+  Shell --> Topbar["Top bar"]
+  Shell --> Content["Active workspace page"]
+
+  Sidebar --> Business["Sales and delivery"]
+  Sidebar --> Workforce["Attendance and HR"]
+  Sidebar --> Communication["Communication"]
+  Sidebar --> Finance["Finance and records"]
+  Sidebar --> Organization["Organization"]
+  Sidebar --> Account["Profile and security"]
+
+  Topbar --> Search["Page search or slash shortcut"]
+  Topbar --> Bell["Global notification inbox"]
+  Topbar --> Theme["Light or dark theme"]
+  Topbar --> UserMenu["Profile, security, and sign out"]
+
+  Content --> ScopedData["Role and assignment scoped live data"]
+```
+
+| Workspace control | What it does                                                                                     | How to use it                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| MetlifeDM logo    | Returns to the dashboard.                                                                        | Select the logo from any page.                                                                       |
+| Sidebar           | Opens each business module. It remains fixed on desktop and becomes a drawer on smaller screens. | Use the collapse control on desktop or the menu button on mobile. The selected page is highlighted.  |
+| Sidebar badge     | Shows unread notifications belonging to that module.                                             | Open the indicated page to mark that module's notifications read. Other module counts are preserved. |
+| Page search       | Searches only the pages available to the signed-in role.                                         | Focus the search box or press `/`, type a page name, and select the result. Press `Esc` to close it. |
+| Bell menu         | Shows the total unread count and the ten most recent notifications.                              | Open an alert to mark it read and follow its destination, or choose **Read all**.                    |
+| Theme button      | Switches between light and dark themes.                                                          | The selection is saved in the browser.                                                               |
+| Profile menu      | Opens **My profile**, **Security settings**, and **Sign out**.                                   | Select the avatar/name in the top-right corner.                                                      |
+
+### Roles and data scope
+
+| Role       | Default scope                                     | Typical responsibilities                                                                                                                                                                                   |
+| ---------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CEO        | Entire company                                    | Configure the organization and HR policies, onboard employees, manage all work, approve sensitive finance actions, view company reports, and manage security-sensitive records.                            |
+| Supervisor | Primary and explicitly authorized departments     | Manage department employees and teams, sales/delivery records, task reviews, attendance corrections, leave reviews, department announcements, invoices, expenses, documents, and reports.                  |
+| Employee   | Self, allocated teams, and directly assigned work | Maintain allowed profile fields, work assigned leads/clients/projects/tasks, check attendance, request leave, communicate, submit expenses, view payroll, use scoped documents, and view personal reports. |
+
+Explicit per-user permission denials override role permissions. Suspended, disabled, archived, or
+out-of-scope accounts and records remain unavailable even if a user knows the API URL.
+
+### Sidebar menu reference
+
+| Sidebar item      | Available to                       | What the page contains                                                                                                                                                                                                 | Main workflow                                                                                                                                                               |
+| ----------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Dashboard**     | CEO, supervisor, employee          | A live role-specific summary. CEO sees company people, role distribution, sessions, and security activity; supervisors see authorized departments and team members; employees see personal account and profile health. | Review the current operational scope after sign-in and use it as the starting page.                                                                                         |
+| **Leads**         | All roles                          | A stage-based sales pipeline: `new`, `contacted`, `qualified`, `proposal`, `negotiation`, `won`, and `lost`, with ownership, value, follow-up, proposal, contact, and notes.                                           | CEO/supervisor creates and assigns a lead. The assignee updates it. Management converts a qualified lead into a client.                                                     |
+| **Clients**       | All roles                          | Client accounts, contacts, services, contracts, department ownership, account manager, value, and lifecycle status.                                                                                                    | Management creates a client directly or converts a lead. The assigned account manager maintains the client record.                                                          |
+| **Projects**      | All roles                          | Delivery projects connected to clients, managers, departments, teams, members, schedules, budgets, progress, and milestones.                                                                                           | Management creates and staffs a project. The manager updates status/progress and maintains milestones. Completion requires management authority.                            |
+| **Tasks**         | All roles                          | A Kanban-style board for project work with assignees, reviewer, priority, deadline, checklist, comments, and time entries.                                                                                             | Management creates a task. Assignees move it through work and submission. A reviewer approves, rejects, or requests revision.                                               |
+| **Attendance**    | All roles                          | Today's shift, check-in/check-out controls, work schedule, monthly metrics, and attendance history. Authorized managers also receive scoped records and correction controls.                                           | Employee checks in and out using server time. Supervisor/CEO reviews records and performs audited corrections when permitted.                                               |
+| **Leave**         | All roles                          | Leave balance context, application form, request history, status filters, cancellation, and management review controls.                                                                                                | Employee submits a request. The system checks overlap, policy, schedule, and balance. Supervisor/CEO approves or rejects it; cancellation restores reserved balance safely. |
+| **HR operations** | CEO and supervisor                 | Work schedules and leave categories. Supervisors can review policy; the CEO can create/activate schedules, configure leave types, and adjust balances.                                                                 | CEO establishes the company default schedule and leave policy before attendance and leave features are used.                                                                |
+| **Messages**      | All roles                          | Authorized direct, group, project, and team conversations with realtime delivery, presence, editing, soft deletion, and read receipts.                                                                                 | Create or select a conversation, send messages, and read incoming messages. Project/team participation is checked by the server.                                            |
+| **Announcements** | All roles                          | Company, department, team, or role notices with priority, pinning, expiry, and acknowledgement state.                                                                                                                  | CEO publishes company-wide notices; supervisors publish only to authorized audiences; employees read and acknowledge notices.                                               |
+| **Notifications** | All roles                          | Persistent personal alerts plus in-app and optional email delivery preferences.                                                                                                                                        | Open a notification to follow its record, mark individual/all alerts read, and select delivery preferences per channel.                                                     |
+| **Finance**       | All roles, with role-specific tabs | Invoices and payment recording for management; expenses for every role; CEO payroll management; employee payroll and payslip access.                                                                                   | Create and issue invoices, record payments, submit/review/reimburse expenses, or progress payroll from draft to approved to paid.                                           |
+| **Documents**     | All roles                          | A private document vault with search, metadata, visibility level, entity links, authorized downloads, and archival.                                                                                                    | Upload a validated file, select its visibility and related CRM record, then download through a short-lived authorized link.                                                 |
+| **Reports**       | All roles                          | Date-filtered finance, sales, project, and workforce reports with charts, detailed rows, CSV, and PDF exports. Employees receive only permitted personal/assigned report types.                                        | Select a report and date range, review the live result, then export if needed.                                                                                              |
+| **Employees**     | All roles                          | Employee directory and employment profiles. Results are company-wide for CEO, department-scoped for supervisors, and self-scoped for employees.                                                                        | CEO onboards or archives accounts; supervisors update allowed department profiles; employees update permitted self-service fields.                                          |
+| **Departments**   | All roles                          | Assigned department information, managers, counts, and designations.                                                                                                                                                   | CEO creates, edits, archives, and manages designations. Other roles read departments in their scope.                                                                        |
+| **Teams**         | All roles                          | Team purpose, department, supervisor, members, status, and allocation history.                                                                                                                                         | CEO manages all teams; supervisors manage authorized teams; employees view teams to which they are allocated.                                                               |
+| **My profile**    | All roles                          | Aligned identity card, work contact information, organization assignment, manager, employment details, skills, and last sign-in.                                                                                       | Review personal data and follow **Security settings** when password/session changes are needed. Organization assignments require an authorized manager.                     |
+| **Security**      | All roles                          | Password controls and the current active-session count.                                                                                                                                                                | Change the password to revoke other sessions, or use **Sign out all devices** to invalidate every active refresh session.                                                   |
+
+### First-time company setup workflow
+
+```mermaid
+flowchart TD
+  A["Configure server and CRM environment"] --> B["Start API and CRM"]
+  B --> C["Bootstrap the first CEO with the private setup key"]
+  C --> D["Sign in as CEO"]
+  D --> E["Create departments and designations"]
+  E --> F["Create teams and assign supervisors"]
+  F --> G["Create a default work schedule"]
+  G --> H["Create leave categories and allowances"]
+  H --> I["Onboard employees with temporary passwords"]
+  I --> J["Employees sign in and change temporary passwords"]
+  J --> K["Allocate managers, teams, projects, and work"]
+  K --> L["Begin daily CRM operations"]
+```
+
+Attendance requires an active applicable schedule, and leave requests require an active leave
+category. Employee onboarding intentionally forces a password change before the rest of the CRM is
+available.
+
+### Sales-to-delivery workflow
+
+```mermaid
+flowchart LR
+  A["Create lead"] --> B["Assign owner and department"]
+  B --> C["Contact and qualify"]
+  C --> D["Prepare proposal"]
+  D --> E["Negotiate"]
+  E -->|Lost| F["Close as lost"]
+  E -->|Won| G["Convert lead in one transaction"]
+  G --> H["Client account created"]
+  H --> I["Create delivery project"]
+  I --> J["Assign manager, team, and members"]
+  J --> K["Add milestones and tasks"]
+  K --> L["Track work, time, and review"]
+  L --> M["Management approves completion"]
+  M --> N["Invoice and report"]
+```
+
+Lead conversion is atomic: the client is created and the lead is closed together. Assignment and
+update events create destination-aware notifications for the affected lead, client, project, or
+task sidebar item.
+
+### Task lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> Todo: Task created
+  Todo --> InProgress: Assignee starts work
+  InProgress --> Submitted: Submit or resubmit
+  Submitted --> Approved: Reviewer approves
+  Submitted --> Rejected: Reviewer rejects
+  Submitted --> Revision: Reviewer requests changes
+  Rejected --> InProgress: Assignee reworks
+  Revision --> InProgress: Assignee revises
+  Approved --> [*]
+```
+
+Only defined transitions are accepted. Task assignees can update assigned work, while task review
+actions require the reviewer/management scope. Comments and time entries stay attached to the
+task's audit trail.
+
+### Attendance and leave workflow
+
+```mermaid
+flowchart TD
+  subgraph Attendance
+    A1["Applicable active schedule"] --> A2["Employee checks in"]
+    A2 --> A3["Server records authoritative time"]
+    A3 --> A4["Employee checks out"]
+    A4 --> A5["Worked minutes and status calculated"]
+    A5 --> A6["Supervisor or CEO reviews scoped report"]
+    A6 -->|Correction needed| A7["Audited attendance correction"]
+  end
+
+  subgraph Leave
+    L1["Employee selects leave type and dates"] --> L2["Policy, overlap, working days, and balance validated"]
+    L2 --> L3["Pending request reserves balance"]
+    L3 -->|Approve| L4["Approved leave"]
+    L3 -->|Reject| L5["Balance restored"]
+    L4 -->|Cancel when allowed| L6["Cancelled and balance restored"]
+  end
+```
+
+### Communication and notification workflow
+
+```mermaid
+sequenceDiagram
+  participant Actor as Acting user
+  participant API as CRM API
+  participant DB as MongoDB
+  participant Socket as Realtime channel
+  participant Recipient as Recipient workspace
+
+  Actor->>API: Create or update business record
+  API->>DB: Save record and audit event
+  API->>DB: Save recipient notification with destination section
+  API->>Socket: Emit notification:new
+  Socket-->>Recipient: Update bell and matching sidebar badge
+  Recipient->>API: Visit destination page
+  API->>DB: Mark only that section read
+  API->>Socket: Emit notification:section-read
+  Socket-->>Recipient: Clear that page badge across tabs
+```
+
+The global bell shows total unread alerts. Sidebar badges show per-module counts. Visiting
+**Projects**, for example, clears only project alerts; task, finance, message, and other counts stay
+unchanged. Marking all notifications read clears every module. Read state is stored in MongoDB, so
+it survives refreshes and synchronizes across authenticated browser tabs.
+
+### Finance, documents, and reporting workflow
+
+```mermaid
+flowchart TD
+  subgraph Billing
+    B1["Create invoice draft"] --> B2["Server calculates totals"]
+    B2 --> B3["Issue invoice"]
+    B3 --> B4["Record external payment"]
+    B4 --> B5["Update trusted balance"]
+    B5 --> B6["Download invoice PDF"]
+  end
+
+  subgraph Expenses
+    E1["Employee submits expense"] --> E2["Supervisor or CEO reviews"]
+    E2 -->|Reject| E3["Rejected"]
+    E2 -->|Approve| E4["Approved"]
+    E4 --> E5["CEO marks reimbursed"]
+  end
+
+  subgraph Payroll
+    P1["CEO creates payroll draft"] --> P2["CEO approves"]
+    P2 --> P3["CEO marks paid"]
+    P3 --> P4["Employee downloads payslip"]
+  end
+
+  B5 --> R["Role-scoped reports"]
+  E5 --> R
+  P3 --> R
+  R --> CSV["Formula-safe CSV"]
+  R --> PDF["Generated PDF"]
+  R --> Vault["Link private supporting documents"]
+```
+
+Invoice totals, balances, payroll totals, and report scopes are calculated or enforced by the
+server. Document downloads use short-lived authorization rather than public storage URLs.
+
+### Production request and authorization path
+
+```mermaid
+flowchart LR
+  Browser["Authenticated browser"] --> Gateway["Nginx same-origin gateway"]
+  Gateway --> Security["Origin, headers, limits, and unsafe-input checks"]
+  Security --> JWT["JWT authentication and session version"]
+  JWT --> Permission["Role plus explicit grants and denials"]
+  Permission --> Scope["Company, department, assignment, or self scope"]
+  Scope --> Validation["Zod request validation"]
+  Validation --> Service["Business invariant and transaction"]
+  Service --> Mongo["MongoDB persistence"]
+  Service --> Audit["Immutable audit event"]
+  Service --> Response["Safe standardized response"]
+```
+
 ## Repository structure
 
 ```text
 metlifedm-crm-platform/
-|-- apps/
-|   `-- crm/                    # React CRM frontend
-|       `-- src/features/auth/ # Login, session, and password-change flow
-|-- server/
-|   `-- src/
-|       |-- controllers/       # HTTP request/response handlers
-|       |-- middleware/        # Authentication, RBAC, validation, errors
-|       |-- models/            # Users, refresh sessions, audit logs
-|       |-- services/          # Identity, tokens, passwords, permissions
-|       `-- validation/        # Zod request contracts
-|-- deploy/                    # Production containers, Nginx, and environment template
-|-- docs/                      # Testing and deployment runbooks
-|-- .github/                   # CI, CodeQL, release, and dependency automation
-|-- eslint.config.js
-`-- package.json               # Workspace scripts and shared tooling
+|-- apps/crm/                         # React 19 and Vite frontend workspace
+|   |-- src/app/                      # Routes, Redux store, and navigation metadata
+|   |-- src/components/               # Shared modal, page, state, and badge components
+|   |-- src/layouts/                  # Responsive authenticated CRM shell
+|   |-- src/services/                 # API client, token refresh, and Socket.IO client
+|   `-- src/features/
+|       |-- auth/                     # Login, recovery, session, and password flows
+|       |-- dashboard/                # Role-specific live workspace summaries
+|       |-- organization/             # Employees, departments, and teams
+|       |-- work/                     # Leads, clients, projects, and tasks
+|       |-- hr/                       # Attendance, leave, and HR policy operations
+|       |-- communication/            # Messages, announcements, and notifications
+|       |-- finance/                  # Finance, documents, and reports
+|       |-- profile/                  # Signed-in employee profile
+|       `-- security/                 # Password and active-session controls
+|-- server/                            # Express and Socket.IO API workspace
+|   |-- src/config/                   # Environment, database, and logger configuration
+|   |-- src/constants/                # Roles, permissions, statuses, and domain constants
+|   |-- src/controllers/              # HTTP request and response adapters
+|   |-- src/middleware/               # Security, authentication, RBAC, and validation
+|   |-- src/models/                   # Mongoose business and security persistence models
+|   |-- src/routes/                   # Versioned REST route definitions
+|   |-- src/services/                 # Business rules, transactions, scopes, and notifications
+|   |-- src/validation/               # Zod request contracts
+|   `-- test/                         # Unit, security, environment, and invariant tests
+|-- deploy/                            # Non-root containers, Nginx, and environment template
+|-- docs/                              # Deployment and testing runbooks
+|-- .github/                           # CI, CodeQL, Dependabot, and image releases
+|-- compose.yaml                       # Hardened production service topology
+|-- SECURITY.md                        # Private vulnerability reporting policy
+`-- package.json                       # Root workspace scripts and shared tooling
 ```
 
 The public website and its admin panel are not represented because no existing applications were
@@ -320,6 +598,7 @@ second CEO after company accounts exist.
 | `POST`, `DELETE`  | `/api/v1/communication/announcements/:id/read` or `/:id` | Acknowledge or archive a notice        |
 | `GET`             | `/api/v1/notifications`                                  | Persistent personal notification inbox |
 | `POST`            | `/api/v1/notifications/read-all`                         | Mark every personal alert read         |
+| `PATCH`           | `/api/v1/notifications/sections/:section/read`           | Mark one sidebar section read          |
 | `PATCH`           | `/api/v1/notifications/:notificationId/read`             | Mark one personal alert read           |
 | `GET`, `PATCH`    | `/api/v1/notifications/preferences/me`                   | Manage in-app/email preferences        |
 
