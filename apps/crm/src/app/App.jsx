@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { AppErrorBoundary } from '../components/AppErrorBoundary.jsx';
 import { AuthInitializer, ProtectedRoute, RequireRole } from '../features/auth/AuthGate.jsx';
 import { LoginPage } from '../features/auth/LoginPage.jsx';
 import { NotificationProvider } from '../features/communication/NotificationProvider.jsx';
@@ -137,52 +138,54 @@ function UnauthorizedPage() {
 export function App() {
   return (
     <AuthInitializer>
-      <Suspense fallback={<RouteLoading />}>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/unauthorized" element={<UnauthorizedPage />} />
-          <Route
-            element={
-              <ProtectedRoute>
-                <NotificationProvider>
-                  <CrmLayout />
-                </NotificationProvider>
-              </ProtectedRoute>
-            }
-          >
-            <Route index element={<DashboardPage />} />
-            <Route path="employees" element={<EmployeesPage />} />
-            <Route path="departments" element={<DepartmentsPage />} />
-            <Route path="teams" element={<TeamsPage />} />
-            <Route path="leads" element={<LeadsPage />} />
-            <Route path="clients" element={<ClientsPage />} />
-            <Route path="projects" element={<ProjectsPage />} />
-            <Route path="tasks" element={<TasksPage />} />
-            <Route path="attendance" element={<AttendancePage />} />
-            <Route path="leave" element={<LeavePage />} />
+      <AppErrorBoundary>
+        <Suspense fallback={<RouteLoading />}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/unauthorized" element={<UnauthorizedPage />} />
             <Route
-              path="hr"
               element={
-                <RequireRole roles={['ceo', 'supervisor']}>
-                  <HrOperationsPage />
-                </RequireRole>
+                <ProtectedRoute>
+                  <NotificationProvider>
+                    <CrmLayout />
+                  </NotificationProvider>
+                </ProtectedRoute>
               }
-            />
-            <Route path="messages" element={<MessagesPage />} />
-            <Route path="announcements" element={<AnnouncementsPage />} />
-            <Route path="notifications" element={<NotificationsPage />} />
-            <Route path="finance" element={<FinancePage />} />
-            <Route path="documents" element={<DocumentsPage />} />
-            <Route path="reports" element={<ReportsPage />} />
-            <Route path="profile" element={<ProfilePage />} />
-            <Route path="security" element={<SecurityPage />} />
-            <Route path="change-password" element={<ChangePasswordPage />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
+            >
+              <Route index element={<DashboardPage />} />
+              <Route path="employees" element={<EmployeesPage />} />
+              <Route path="departments" element={<DepartmentsPage />} />
+              <Route path="teams" element={<TeamsPage />} />
+              <Route path="leads" element={<LeadsPage />} />
+              <Route path="clients" element={<ClientsPage />} />
+              <Route path="projects" element={<ProjectsPage />} />
+              <Route path="tasks" element={<TasksPage />} />
+              <Route path="attendance" element={<AttendancePage />} />
+              <Route path="leave" element={<LeavePage />} />
+              <Route
+                path="hr"
+                element={
+                  <RequireRole roles={['ceo', 'supervisor']}>
+                    <HrOperationsPage />
+                  </RequireRole>
+                }
+              />
+              <Route path="messages" element={<MessagesPage />} />
+              <Route path="announcements" element={<AnnouncementsPage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
+              <Route path="finance" element={<FinancePage />} />
+              <Route path="documents" element={<DocumentsPage />} />
+              <Route path="reports" element={<ReportsPage />} />
+              <Route path="profile" element={<ProfilePage />} />
+              <Route path="security" element={<SecurityPage />} />
+              <Route path="change-password" element={<ChangePasswordPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </AppErrorBoundary>
     </AuthInitializer>
   );
 }

@@ -58,7 +58,7 @@ function clockMinutes(value) {
   return hours * 60 + minutes;
 }
 
-export async function resolveSchedule(employee) {
+export async function resolveSchedule(employee, { required = true } = {}) {
   const departmentOptions = employee.department ? [{ department: employee.department }] : [];
   const schedules = await WorkSchedule.find({
     archivedAt: null,
@@ -69,7 +69,7 @@ export async function resolveSchedule(employee) {
     (item) => item.department?.toString() === employee.department?.toString(),
   );
   const resolved = schedule ?? schedules.find((item) => !item.department);
-  if (!resolved)
+  if (!resolved && required)
     throw new AppError('No active work schedule is configured for your department', {
       statusCode: 409,
       code: 'WORK_SCHEDULE_MISSING',
@@ -164,12 +164,26 @@ export async function getAttendanceSummary(query, user) {
 
 export async function getTodayAttendance(user) {
   const employee = await activeEmployee(user._id);
-  const schedule = await resolveSchedule(employee);
+  const schedule = await resolveSchedule(employee, { required: false });
+  if (!schedule)
+    return {
+      attendance: null,
+      schedule: null,
+      workDate: null,
+      configurationRequired: true,
+    };
   const workDate = workDateFor(new Date(), schedule.timezone);
+  const weekday = new Date(`${workDate}T00:00:00.000Z`).getUTCDay();
   const attendance = await Attendance.findOne({ employee: user._id, workDate }).populate(
     attendancePopulate,
   );
-  return { attendance, schedule, workDate };
+  return {
+    attendance,
+    schedule,
+    workDate,
+    isWorkingDay: schedule.workingDays.includes(weekday),
+    configurationRequired: false,
+  };
 }
 
 export async function checkIn(user, note, context) {

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import mongoose from 'mongoose';
 import { PERMISSIONS, USER_ROLES } from '../src/constants/auth.constants.js';
-import { workDateFor } from '../src/services/attendance.service.js';
+import { WorkSchedule } from '../src/models/work-schedule.model.js';
+import { resolveSchedule, workDateFor } from '../src/services/attendance.service.js';
 import {
   canManageWorkforceEmployee,
   canReviewDepartment,
@@ -16,6 +17,16 @@ test('work dates respect the assigned schedule timezone at day boundaries', () =
   const instant = new Date('2026-12-12T02:00:00.000Z');
   assert.equal(workDateFor(instant, 'America/New_York'), '2026-12-11');
   assert.equal(workDateFor(instant, 'Asia/Kolkata'), '2026-12-12');
+});
+
+test('attendance today can represent missing configuration without failing the page', async (t) => {
+  t.mock.method(WorkSchedule, 'find', () => ({ lean: async () => [] }));
+  assert.equal(await resolveSchedule({}, { required: false }), undefined);
+  await assert.rejects(resolveSchedule({}), (error) => {
+    assert.equal(error.code, 'WORK_SCHEDULE_MISSING');
+    assert.equal(error.statusCode, 409);
+    return true;
+  });
 });
 
 test('CEO has company-wide HR access and management permissions', () => {
