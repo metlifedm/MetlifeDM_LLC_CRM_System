@@ -1,4 +1,5 @@
 import { PERMISSIONS, USER_ROLES } from '../constants/auth.constants.js';
+import { NOTIFICATION_TYPES } from '../constants/communication.constants.js';
 import { Client } from '../models/client.model.js';
 import { Project } from '../models/project.model.js';
 import { Task } from '../models/task.model.js';
@@ -9,6 +10,7 @@ import { recordAuditEvent } from './audit.service.js';
 import { assignedDepartmentIds, idOf } from './organization-access.service.js';
 import { hasPermission } from './permission.service.js';
 import { nextSequence } from './sequence.service.js';
+import { createNotifications } from './notification.service.js';
 import { isProjectManager, projectScope, taskScope } from './work-access.service.js';
 
 const projectPopulate = [
@@ -168,6 +170,19 @@ export async function updateProject(id, input, user, context) {
     metadata: { fields: Object.keys(input) },
     ...context,
   });
+  const projectRecipients = [project.manager, ...project.members]
+    .map(idOf)
+    .filter((recipient) => recipient && recipient !== idOf(user));
+  if (projectRecipients.length)
+    await createNotifications({
+      recipients: projectRecipients,
+      type: NOTIFICATION_TYPES.PROJECT,
+      title: `Project updated: ${project.name}`,
+      body: `Updated fields: ${Object.keys(input).join(', ')}`,
+      link: '/projects',
+      entityType: 'Project',
+      entityId: project._id,
+    });
   return project.populate(projectPopulate);
 }
 
@@ -287,6 +302,17 @@ export async function createTask(input, user, context) {
     targetId: task._id,
     ...context,
   });
+  await createNotifications({
+    recipients: [...input.assignedTo, input.reviewer]
+      .filter(Boolean)
+      .filter((recipient) => idOf(recipient) !== idOf(user)),
+    type: NOTIFICATION_TYPES.TASK,
+    title: `New task: ${task.title}`,
+    body: `You were assigned ${task.taskNumber}`,
+    link: '/tasks',
+    entityType: 'Task',
+    entityId: task._id,
+  });
   return task.populate(taskPopulate);
 }
 
@@ -381,6 +407,17 @@ export async function transitionTask(id, status, note, user, context) {
     targetType: 'Task',
     targetId: task._id,
     ...context,
+  });
+  await createNotifications({
+    recipients: [...task.assignedTo, task.reviewer, project.manager]
+      .filter(Boolean)
+      .filter((recipient) => idOf(recipient) !== idOf(user)),
+    type: NOTIFICATION_TYPES.TASK,
+    title: `Task ${status.replaceAll('_', ' ')}`,
+    body: `${task.taskNumber}: ${task.title}`,
+    link: '/tasks',
+    entityType: 'Task',
+    entityId: task._id,
   });
   return task.populate(taskPopulate);
 }

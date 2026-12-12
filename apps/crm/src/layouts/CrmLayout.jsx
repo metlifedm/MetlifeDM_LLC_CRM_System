@@ -15,6 +15,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getNavigationForRole, getRouteLabel } from '../app/navigation.js';
 import { logoutUser } from '../features/auth/auth.slice.js';
+import { NotificationCenter } from '../features/communication/NotificationCenter.jsx';
 
 function initials(user) {
   return `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase() || 'MD';
@@ -215,6 +216,7 @@ function Topbar({ navigation, onOpenMenu, theme, onThemeToggle }) {
       </div>
       <RouteSearch navigation={navigation} />
       <div className="ml-auto flex items-center gap-2">
+        <NotificationCenter />
         <button
           className="grid size-10 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-navy dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
           type="button"

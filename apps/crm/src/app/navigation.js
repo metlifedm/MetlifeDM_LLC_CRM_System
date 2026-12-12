@@ -1,5 +1,6 @@
 import {
   BriefcaseBusiness,
+  Bell,
   Building2,
   CalendarCheck2,
   CalendarDays,
@@ -9,6 +10,8 @@ import {
   ListChecks,
   LockKeyhole,
   HeartHandshake,
+  Megaphone,
+  MessageCircle,
   Network,
   UserRound,
   UsersRound,
@@ -70,6 +73,27 @@ export const navigationItems = Object.freeze([
     path: '/hr',
     icon: HeartHandshake,
     roles: ['ceo', 'supervisor'],
+  },
+  {
+    label: 'Messages',
+    description: 'Direct and group conversations',
+    path: '/messages',
+    icon: MessageCircle,
+    roles: ['ceo', 'supervisor', 'employee'],
+  },
+  {
+    label: 'Announcements',
+    description: 'Company and team notices',
+    path: '/announcements',
+    icon: Megaphone,
+    roles: ['ceo', 'supervisor', 'employee'],
+  },
+  {
+    label: 'Notifications',
+    description: 'Alerts and delivery settings',
+    path: '/notifications',
+    icon: Bell,
+    roles: ['ceo', 'supervisor', 'employee'],
   },
   {
     label: 'Employees',

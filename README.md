@@ -2,7 +2,7 @@
 
 Enterprise CRM and business management platform for MetlifeDM LLC. This npm-workspaces monorepo
 contains the completed platform foundation, identity system, CRM workspace, organization/HR core,
-sales/delivery operations, and workforce HR operations through Phase 6.
+sales/delivery operations, workforce HR operations, and communication through Phase 7.
 
 ## Completed phases
 
@@ -83,6 +83,19 @@ sales/delivery operations, and workforce HR operations through Phase 6.
 - Yearly leave balances with entitlement, carry-forward, usage, and audited CEO adjustments
 - Backend permission denials and department boundaries applied to attendance and leave resources
 - Responsive Attendance, Leave, and HR Operations screens backed entirely by live APIs
+
+### Phase 7: communication and notifications
+
+- Durable direct, group, project, and team conversations with participant-level authorization
+- Real-time message delivery, editing, soft deletion, read receipts, unread counts, and presence
+- JWT-authenticated Socket.IO handshakes that reconnect safely after access-token rotation
+- Company, department, team, and role announcements with priorities, expiry, pinning, and reads
+- CEO company-wide publishing and supervisor publishing restricted to authorized departments/teams
+- Persistent notification inbox with unread badges, mark-read controls, and delivery preferences
+- Automatic notifications for messages, announcements, task assignment/workflow, project updates,
+  leave applications, and leave decisions
+- Optional opt-in Brevo email delivery while in-app notifications remain fully functional without it
+- Responsive Messages, Announcements, and Notifications screens with live topbar alerts
 
 No live credentials, production data, or demo accounts are committed.
 
@@ -255,12 +268,29 @@ second CEO after company accounts exist.
 | `GET`, `POST`  | `/api/v1/leave/categories`                  | Read or configure leave categories       |
 | `GET`, `PATCH` | `/api/v1/leave/balances`                    | Read or adjust yearly balances           |
 
+### Communication and notification API
+
+| Method            | Endpoint                                                 | Purpose                                |
+| ----------------- | -------------------------------------------------------- | -------------------------------------- |
+| `GET`             | `/api/v1/communication/people`                           | Active internal people directory       |
+| `GET`, `POST`     | `/api/v1/communication/conversations`                    | List or create conversations           |
+| `GET`, `POST`     | `/api/v1/communication/conversations/:id/messages`       | Read or send authorized messages       |
+| `POST`            | `/api/v1/communication/conversations/:id/read`           | Mark conversation and messages read    |
+| `PATCH`, `DELETE` | `/api/v1/communication/messages/:messageId`              | Edit or soft-delete own message        |
+| `GET`, `POST`     | `/api/v1/communication/announcements`                    | Read or publish scoped notices         |
+| `POST`, `DELETE`  | `/api/v1/communication/announcements/:id/read` or `/:id` | Acknowledge or archive a notice        |
+| `GET`             | `/api/v1/notifications`                                  | Persistent personal notification inbox |
+| `POST`            | `/api/v1/notifications/read-all`                         | Mark every personal alert read         |
+| `PATCH`           | `/api/v1/notifications/:notificationId/read`             | Mark one personal alert read           |
+| `GET`, `PATCH`    | `/api/v1/notifications/preferences/me`                   | Manage in-app/email preferences        |
+
 ## Security and environment rules
 
 - Server secrets belong only in `server/.env`; every client-side `VITE_*` value is public.
 - Access tokens are never placed in local/session storage. Refresh tokens are never returned in
   JSON or stored in plaintext in MongoDB.
-- Cloudinary and Brevo values remain optional until their feature phases.
+- Cloudinary remains optional until document management. Brevo is optional: without it, all
+  notification features continue in-app and email delivery stays disabled.
 - In production, use `MONGODB_AUTO_INDEX=false`, `COOKIE_SECURE=true`, the correct `COOKIE_DOMAIN`,
   an explicit `CORS_ORIGINS` allow-list, and the correct reverse-proxy `TRUST_PROXY` value.
 - Email-backed password recovery will be completed with transactional email delivery so reset
@@ -293,8 +323,8 @@ second CEO after company accounts exist.
    milestones, tasks, assignment, review workflows, comments, and time entries.
 6. **Workforce and HR operations (complete):** attendance, schedules, leave categories, balances,
    department reports, and audited approval/correction workflows.
-7. **Communication:** messaging, announcements, presence, notifications, Brevo email, and password
-   recovery delivery.
+7. **Communication (complete):** messaging, announcements, presence, read receipts, persistent
+   notifications, preferences, and optional Brevo email alerts.
 8. **Finance and documents:** invoices, payments, expenses, profitability, and Cloudinary files.
 9. **Analytics and administration:** reports, exports, performance, settings, and retention.
 10. **Release hardening:** integration/security tests, performance/accessibility, CI/CD, monitoring,

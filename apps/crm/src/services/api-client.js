@@ -2,6 +2,7 @@ import { clientEnv } from '../config/env.js';
 
 let accessToken;
 let refreshPromise;
+const tokenListeners = new Set();
 
 export class ApiError extends Error {
   constructor(message, { status, code, details } = {}) {
@@ -14,7 +15,19 @@ export class ApiError extends Error {
 }
 
 export function setAccessToken(token) {
-  accessToken = token || undefined;
+  const nextToken = token || undefined;
+  if (accessToken === nextToken) return;
+  accessToken = nextToken;
+  tokenListeners.forEach((listener) => listener(accessToken));
+}
+
+export function getAccessToken() {
+  return accessToken;
+}
+
+export function subscribeAccessToken(listener) {
+  tokenListeners.add(listener);
+  return () => tokenListeners.delete(listener);
 }
 
 async function parseResponse(response) {

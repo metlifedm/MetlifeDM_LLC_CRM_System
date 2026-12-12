@@ -64,6 +64,21 @@ const HrOperationsPage = lazy(() =>
     default: module.HrOperationsPage,
   })),
 );
+const MessagesPage = lazy(() =>
+  import('../features/communication/MessagesPage.jsx').then((module) => ({
+    default: module.MessagesPage,
+  })),
+);
+const AnnouncementsPage = lazy(() =>
+  import('../features/communication/AnnouncementsPage.jsx').then((module) => ({
+    default: module.AnnouncementsPage,
+  })),
+);
+const NotificationsPage = lazy(() =>
+  import('../features/communication/NotificationsPage.jsx').then((module) => ({
+    default: module.NotificationsPage,
+  })),
+);
 
 function RouteLoading() {
   return (
@@ -125,6 +140,9 @@ export function App() {
                 </RequireRole>
               }
             />
+            <Route path="messages" element={<MessagesPage />} />
+            <Route path="announcements" element={<AnnouncementsPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="security" element={<SecurityPage />} />
             <Route path="change-password" element={<ChangePasswordPage />} />

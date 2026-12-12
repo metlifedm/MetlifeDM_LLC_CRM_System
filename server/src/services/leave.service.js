@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
-import { PERMISSIONS } from '../constants/auth.constants.js';
+import { PERMISSIONS, USER_ROLES } from '../constants/auth.constants.js';
+import { NOTIFICATION_TYPES } from '../constants/communication.constants.js';
 import { LEAVE_STATUSES } from '../constants/hr.constants.js';
 import { LeaveBalance } from '../models/leave-balance.model.js';
 import { LeaveCategory } from '../models/leave-category.model.js';
@@ -10,6 +11,7 @@ import { recordAuditEvent } from './audit.service.js';
 import { canReadLeaveForEmployee, canReviewDepartment, leaveScope } from './hr-access.service.js';
 import { hasPermission } from './permission.service.js';
 import { nextSequence } from './sequence.service.js';
+import { createNotifications } from './notification.service.js';
 import { resolveSchedule } from './attendance.service.js';
 
 const leavePopulate = [
@@ -261,6 +263,25 @@ export async function createLeaveRequest(input, user, context) {
     metadata: { days, startDate: input.startDate, endDate: input.endDate },
     ...context,
   });
+  const reviewers = await User.find({
+    archivedAt: null,
+    $or: [
+      { role: USER_ROLES.CEO },
+      {
+        role: USER_ROLES.SUPERVISOR,
+        $or: [{ department: employee.department }, { authorizedDepartments: employee.department }],
+      },
+    ],
+  }).distinct('_id');
+  await createNotifications({
+    recipients: reviewers.filter((reviewer) => reviewer.toString() !== user._id.toString()),
+    type: NOTIFICATION_TYPES.LEAVE,
+    title: `Leave request from ${user.fullName}`,
+    body: `${days} day(s), ${input.startDate} to ${input.endDate}`,
+    link: '/leave',
+    entityType: 'LeaveRequest',
+    entityId: request._id,
+  });
   return request.populate(leavePopulate);
 }
 
@@ -337,6 +358,15 @@ export async function reviewLeaveRequest(id, input, user, context) {
     targetId: request._id,
     metadata: { days: request.days },
     ...context,
+  });
+  await createNotifications({
+    recipients: [request.employee],
+    type: NOTIFICATION_TYPES.LEAVE,
+    title: `Leave request ${input.decision}`,
+    body: input.note || `Your ${request.days}-day leave request was ${input.decision}.`,
+    link: '/leave',
+    entityType: 'LeaveRequest',
+    entityId: request._id,
   });
   return request.populate(leavePopulate);
 }

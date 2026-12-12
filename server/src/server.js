@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
+import { closeSocketServer, configureSocketServer } from './services/socket.service.js';
 
 let httpServer;
 let shuttingDown = false;
@@ -21,9 +22,11 @@ async function shutdown(signal, exitCode = 0) {
 
   try {
     if (httpServer) {
-      await new Promise((resolve, reject) => {
-        httpServer.close((error) => (error ? reject(error) : resolve()));
-      });
+      await closeSocketServer();
+      if (httpServer.listening)
+        await new Promise((resolve, reject) => {
+          httpServer.close((error) => (error ? reject(error) : resolve()));
+        });
     }
     await disconnectDatabase();
     logger.info('Graceful shutdown completed');
@@ -40,6 +43,7 @@ async function startServer() {
 
     const app = createApp();
     httpServer = createServer(app);
+    configureSocketServer(httpServer);
     httpServer.requestTimeout = 30_000;
     httpServer.headersTimeout = 31_000;
     httpServer.keepAliveTimeout = 5_000;
