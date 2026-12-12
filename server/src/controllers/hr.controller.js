@@ -32,11 +32,11 @@ export const attendanceSummaryController = asyncHandler(async (request, response
   response.status(200).json({ success: true, data: { summary } });
 });
 export const todayAttendanceController = asyncHandler(async (request, response) => {
-  const result = await getTodayAttendance(request.user);
+  const result = await getTodayAttendance(request.user, request.validatedQuery.schedule);
   response.status(200).json({ success: true, data: result });
 });
 export const checkInController = asyncHandler(async (request, response) => {
-  const attendance = await checkIn(request.user, request.body.note, getRequestContext(request));
+  const attendance = await checkIn(request.user, request.body, getRequestContext(request));
   response.status(201).json({ success: true, data: { attendance } });
 });
 export const checkOutController = asyncHandler(async (request, response) => {

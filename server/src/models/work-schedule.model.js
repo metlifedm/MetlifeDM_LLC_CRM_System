@@ -23,8 +23,8 @@ const workScheduleSchema = new Schema(
 );
 
 workScheduleSchema.index(
-  { department: 1 },
-  { unique: true, partialFilterExpression: { active: true } },
+  { department: 1, active: 1, archivedAt: 1 },
+  { name: 'work_schedule_availability' },
 );
 
 export const WorkSchedule = mongoose.model('WorkSchedule', workScheduleSchema);

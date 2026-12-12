@@ -52,13 +52,13 @@ function ScheduleForm({ departments, onSubmit, busy }) {
             onChange={(event) => setForm({ ...form, name: event.target.value })}
           />
         </Field>
-        <Field label="Department" hint="Leave empty for the company default">
+        <Field label="Department" hint="Leave empty to make this option company-wide">
           <select
             className={inputClass}
             value={form.department}
             onChange={(event) => setForm({ ...form, department: event.target.value })}
           >
-            <option value="">Company default</option>
+            <option value="">Company-wide</option>
             {departments.map((department) => (
               <option key={department._id} value={department._id}>
                 {department.name}
@@ -434,7 +434,7 @@ export function HrOperationsPage() {
                       <div>
                         <p className="font-black">{schedule.name}</p>
                         <p className="text-sm text-slate-500">
-                          {schedule.department?.name ?? 'Company default'} · {schedule.timezone}
+                          {schedule.department?.name ?? 'Company-wide'} · {schedule.timezone}
                         </p>
                       </div>
                       <StatusBadge value={schedule.active ? 'active' : 'inactive'} />
@@ -466,7 +466,7 @@ export function HrOperationsPage() {
               ) : (
                 <EmptyState
                   title="No work schedule"
-                  description="Create a company default before employees check in."
+                  description="Create at least one active schedule before employees check in."
                 />
               )}
             </div>

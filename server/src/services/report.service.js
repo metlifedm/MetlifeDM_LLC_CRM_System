@@ -320,6 +320,8 @@ async function workforceReport(query, user) {
       late_days: attendance.filter((item) => item.status === 'late').length,
       worked_hours:
         Math.round(attendance.reduce((sum, item) => sum + item.workedMinutes, 0) / 6) / 10,
+      overtime_hours:
+        Math.round(attendance.reduce((sum, item) => sum + (item.overtimeMinutes ?? 0), 0) / 6) / 10,
       approved_leave_days: leave
         .filter((item) => item.status === 'approved')
         .reduce((sum, item) => sum + item.days, 0),
@@ -336,6 +338,8 @@ async function workforceReport(query, user) {
         late_days: records.filter((item) => item.status === 'late').length,
         worked_hours:
           Math.round(records.reduce((sum, item) => sum + item.workedMinutes, 0) / 6) / 10,
+        overtime_hours:
+          Math.round(records.reduce((sum, item) => sum + (item.overtimeMinutes ?? 0), 0) / 6) / 10,
       };
     }),
   };

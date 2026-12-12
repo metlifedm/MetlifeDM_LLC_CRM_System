@@ -12,6 +12,8 @@ const attendanceSchema = new Schema(
     checkInAt: { type: Date },
     checkOutAt: { type: Date },
     workedMinutes: { type: Number, min: 0, max: 2880, default: 0 },
+    regularMinutes: { type: Number, min: 0, max: 2880, default: 0 },
+    overtimeMinutes: { type: Number, min: 0, max: 2880, default: 0, index: true },
     status: {
       type: String,
       enum: Object.values(ATTENDANCE_STATUSES),

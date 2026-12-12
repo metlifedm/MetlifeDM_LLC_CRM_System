@@ -251,8 +251,8 @@ function QuickScheduleForm({ onSubmit, busy }) {
         </div>
       </fieldset>
       <p className="rounded-xl bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-        This creates the company-wide fallback schedule. Department-specific schedules can be added
-        later from HR operations.
+        This creates a company-wide schedule option. Add as many shift options as the company needs;
+        department-specific schedules can also be added from HR operations.
       </p>
       {!form.workingDays.includes(currentWeekday) && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold leading-5 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
@@ -276,6 +276,7 @@ export function AttendancePage() {
   const [records, setRecords] = useState([]);
   const [summary, setSummary] = useState({});
   const [today, setToday] = useState(null);
+  const [selectedScheduleId, setSelectedScheduleId] = useState('');
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -291,7 +292,7 @@ export function AttendancePage() {
     const [listResult, summaryResult, todayResult] = await Promise.allSettled([
       attendanceApi.list({ from: `${month}-01`, to: `${month}-${lastDay}`, limit: 100 }),
       attendanceApi.summary({ month }),
-      attendanceApi.today(),
+      attendanceApi.today(selectedScheduleId),
     ]);
     if (listResult.status === 'fulfilled') setRecords(listResult.value.records);
     else setError(listResult.reason.message);
@@ -303,7 +304,7 @@ export function AttendancePage() {
       setError((current) => current || todayResult.reason.message);
     }
     setLoading(false);
-  }, [month]);
+  }, [month, selectedScheduleId]);
   useEffect(() => {
     const timer = setTimeout(load, 0);
     return () => clearTimeout(timer);
@@ -344,7 +345,68 @@ export function AttendancePage() {
     ['Late', summary.late ?? 0],
     ['Half days', summary.halfDays ?? 0],
     ['Hours worked', Math.round(((summary.workedMinutes ?? 0) / 60) * 10) / 10],
+    ['Overtime hours', Math.round(((summary.overtimeMinutes ?? 0) / 60) * 10) / 10],
   ];
+  let shiftAction;
+  if (today?.configurationRequired) {
+    shiftAction =
+      user.role === 'ceo' ? (
+        <button
+          className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white"
+          onClick={() => setScheduleSetupOpen(true)}
+        >
+          <Settings2 className="size-4" /> Configure schedule
+        </button>
+      ) : (
+        <button
+          className="inline-flex items-center gap-2 rounded-xl bg-slate-200 px-4 py-2.5 text-sm font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+          disabled
+        >
+          <LogIn className="size-4" /> Schedule required
+        </button>
+      );
+  } else if (today?.attendance?.checkInAt) {
+    shiftAction = (
+      <button
+        className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+        disabled={busy || today.attendance.checkOutAt}
+        onClick={() => attendanceAction(() => attendanceApi.checkOut())}
+      >
+        <LogOut className="size-4" />
+        {today.attendance.checkOutAt ? 'Shift completed' : 'Check out'}
+      </button>
+    );
+  } else if (today?.selectionRequired) {
+    shiftAction = (
+      <button
+        className="inline-flex items-center gap-2 rounded-xl bg-slate-200 px-4 py-2.5 text-sm font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+        disabled
+      >
+        <CalendarCheck2 className="size-4" /> Select schedule
+      </button>
+    );
+  } else if (today && !today.isWorkingDay) {
+    shiftAction = (
+      <button
+        className="inline-flex items-center gap-2 rounded-xl bg-slate-200 px-4 py-2.5 text-sm font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+        disabled
+      >
+        <CalendarCheck2 className="size-4" /> Non-working day
+      </button>
+    );
+  } else {
+    shiftAction = (
+      <button
+        className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+        disabled={busy || !today?.schedule}
+        onClick={() =>
+          attendanceAction(() => attendanceApi.checkIn(today.schedule._id ?? today.schedule.id))
+        }
+      >
+        <LogIn className="size-4" /> Check in
+      </button>
+    );
+  }
   return (
     <div className="space-y-6">
       <PageHeader
@@ -352,47 +414,17 @@ export function AttendancePage() {
         title="Attendance"
         description="Server-timed check-ins, working hours, monthly summaries, and scoped team reports."
         action={
-          today?.configurationRequired ? (
-            user.role === 'ceo' ? (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {user.role === 'ceo' && !today?.configurationRequired && (
               <button
-                className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-navy dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                 onClick={() => setScheduleSetupOpen(true)}
               >
-                <Settings2 className="size-4" /> Configure schedule
+                <Settings2 className="size-4" /> Add schedule
               </button>
-            ) : (
-              <button
-                className="inline-flex items-center gap-2 rounded-xl bg-slate-200 px-4 py-2.5 text-sm font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-                disabled
-              >
-                <LogIn className="size-4" /> Schedule required
-              </button>
-            )
-          ) : today?.attendance?.checkInAt ? (
-            <button
-              className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
-              disabled={busy || today.attendance.checkOutAt}
-              onClick={() => attendanceAction(() => attendanceApi.checkOut())}
-            >
-              <LogOut className="size-4" />
-              {today.attendance.checkOutAt ? 'Shift completed' : 'Check out'}
-            </button>
-          ) : today && !today.isWorkingDay ? (
-            <button
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-200 px-4 py-2.5 text-sm font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-              disabled
-            >
-              <CalendarCheck2 className="size-4" /> Non-working day
-            </button>
-          ) : (
-            <button
-              className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
-              disabled={busy || !today || today.configurationRequired}
-              onClick={() => attendanceAction(() => attendanceApi.checkIn())}
-            >
-              <LogIn className="size-4" /> Check in
-            </button>
-          )
+            )}
+            {shiftAction}
+          </div>
         }
       />
       <ErrorBanner message={error} />
@@ -422,7 +454,36 @@ export function AttendancePage() {
           )}
         </section>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {!today?.attendance && today?.schedules?.length > 1 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(18rem,28rem)] md:items-center">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-gold-dark">
+                Shift selection
+              </p>
+              <h2 className="mt-1 font-black text-navy dark:text-white">
+                Choose your schedule before check-in
+              </h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Only active company-wide and department schedules assigned to you are available.
+              </p>
+            </div>
+            <select
+              className={inputClass}
+              value={selectedScheduleId}
+              onChange={(event) => setSelectedScheduleId(event.target.value)}
+            >
+              <option value="">Select a work schedule</option>
+              {today.schedules.map((schedule) => (
+                <option key={schedule._id} value={schedule._id}>
+                  {schedule.name} · {schedule.startTime}–{schedule.endTime} · {schedule.timezone}
+                </option>
+              ))}
+            </select>
+          </div>
+        </section>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {stats.map(([label, value]) => (
           <div
             key={label}
@@ -474,6 +535,7 @@ export function AttendancePage() {
               <tr>
                 <th className="px-5 py-4">Employee</th>
                 <th className="px-5 py-4">Date</th>
+                <th className="px-5 py-4">Schedule</th>
                 <th className="px-5 py-4">Check-in / out</th>
                 <th className="px-5 py-4">Worked</th>
                 <th className="px-5 py-4">Status</th>
@@ -490,6 +552,14 @@ export function AttendancePage() {
                     {record.employee.firstName} {record.employee.lastName}
                   </td>
                   <td className="px-5 py-4">{record.workDate}</td>
+                  <td className="px-5 py-4">
+                    <p className="font-semibold">{record.schedule?.name || 'Archived schedule'}</p>
+                    {record.schedule && (
+                      <p className="text-xs text-slate-500">
+                        {record.schedule.startTime}–{record.schedule.endTime}
+                      </p>
+                    )}
+                  </td>
                   <td className="px-5 py-4 text-slate-500">
                     {formatDateTime(record.checkInAt)}
                     <br />
@@ -500,6 +570,11 @@ export function AttendancePage() {
                       <Clock3 className="size-4" />
                       {duration(record.workedMinutes)}
                     </span>
+                    {record.overtimeMinutes > 0 && (
+                      <span className="mt-1 block text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                        +{duration(record.overtimeMinutes)} overtime
+                      </span>
+                    )}
                   </td>
                   <td className="px-5 py-4">
                     <StatusBadge value={record.status} />
@@ -533,8 +608,8 @@ export function AttendancePage() {
       <Modal
         open={scheduleSetupOpen}
         onClose={() => setScheduleSetupOpen(false)}
-        title="Configure company work schedule"
-        description="Review the defaults before enabling attendance check-in."
+        title="Add company work schedule"
+        description="Employees can choose from active schedules available to their department."
         size="max-w-3xl"
       >
         <QuickScheduleForm onSubmit={createDefaultSchedule} busy={busy} />

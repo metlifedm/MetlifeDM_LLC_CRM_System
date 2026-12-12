@@ -11,8 +11,9 @@ function qs(values = {}) {
 export const attendanceApi = {
   list: (query) => apiRequest(`/attendance${qs(query)}`),
   summary: (query) => apiRequest(`/attendance/summary${qs(query)}`),
-  today: () => apiRequest('/attendance/today'),
-  checkIn: (note) => apiRequest('/attendance/check-in', { method: 'POST', body: { note } }),
+  today: (schedule) => apiRequest(`/attendance/today${qs({ schedule })}`),
+  checkIn: (schedule, note) =>
+    apiRequest('/attendance/check-in', { method: 'POST', body: { schedule, note } }),
   checkOut: (note) => apiRequest('/attendance/check-out', { method: 'POST', body: { note } }),
   adjust: (id, body) => apiRequest(`/attendance/${id}`, { method: 'PATCH', body }),
   schedules: () => apiRequest('/attendance/settings/schedules'),

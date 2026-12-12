@@ -14,9 +14,11 @@ import { authenticate, requirePasswordChangeComplete } from '../middleware/auth.
 import { validate } from '../middleware/validate.middleware.js';
 import {
   adjustAttendanceSchema,
+  attendanceCheckInSchema,
   attendanceListSchema,
   attendanceNoteSchema,
   attendanceSummarySchema,
+  attendanceTodaySchema,
   createScheduleSchema,
   updateScheduleSchema,
 } from '../validation/hr.schemas.js';
@@ -25,8 +27,8 @@ export const attendanceRouter = Router();
 attendanceRouter.use(authenticate, requirePasswordChangeComplete);
 attendanceRouter.get('/', validate(attendanceListSchema), listAttendanceController);
 attendanceRouter.get('/summary', validate(attendanceSummarySchema), attendanceSummaryController);
-attendanceRouter.get('/today', todayAttendanceController);
-attendanceRouter.post('/check-in', validate(attendanceNoteSchema), checkInController);
+attendanceRouter.get('/today', validate(attendanceTodaySchema), todayAttendanceController);
+attendanceRouter.post('/check-in', validate(attendanceCheckInSchema), checkInController);
 attendanceRouter.post('/check-out', validate(attendanceNoteSchema), checkOutController);
 attendanceRouter.patch(
   '/:attendanceId',

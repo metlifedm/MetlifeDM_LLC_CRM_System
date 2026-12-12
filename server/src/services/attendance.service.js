@@ -13,7 +13,11 @@ import { PERMISSIONS } from '../constants/auth.constants.js';
 const attendancePopulate = [
   { path: 'employee', select: 'firstName lastName employeeId department jobTitle' },
   { path: 'department', select: 'name code' },
-  { path: 'schedule', select: 'name timezone startTime endTime' },
+  {
+    path: 'schedule',
+    select:
+      'name timezone workingDays startTime endTime breakMinutes graceMinutes fullDayMinutes halfDayMinutes',
+  },
   { path: 'adjustedBy', select: 'firstName lastName employeeId' },
 ];
 
@@ -58,17 +62,53 @@ function clockMinutes(value) {
   return hours * 60 + minutes;
 }
 
-export async function resolveSchedule(employee, { required = true } = {}) {
+export function calculateWorkDuration(checkInAt, checkOutAt, schedule) {
+  const workedMinutes = Math.max(
+    0,
+    Math.floor((checkOutAt.getTime() - checkInAt.getTime()) / 60_000) -
+      (schedule.breakMinutes ?? 0),
+  );
+  return {
+    workedMinutes,
+    regularMinutes: Math.min(workedMinutes, schedule.fullDayMinutes),
+    overtimeMinutes: Math.max(0, workedMinutes - schedule.fullDayMinutes),
+  };
+}
+
+export async function listAvailableSchedules(employee) {
   const departmentOptions = employee.department ? [{ department: employee.department }] : [];
   const schedules = await WorkSchedule.find({
     archivedAt: null,
     active: true,
     $or: [...departmentOptions, { department: { $exists: false } }, { department: null }],
-  }).lean();
-  const schedule = schedules.find(
-    (item) => item.department?.toString() === employee.department?.toString(),
-  );
-  const resolved = schedule ?? schedules.find((item) => !item.department);
+  })
+    .sort({ name: 1 })
+    .lean();
+  return schedules.sort((left, right) => {
+    const leftScoped = left.department?.toString() === employee.department?.toString();
+    const rightScoped = right.department?.toString() === employee.department?.toString();
+    return Number(rightScoped) - Number(leftScoped) || left.name.localeCompare(right.name);
+  });
+}
+
+export async function resolveSchedule(
+  employee,
+  { required = true, scheduleId, requireSelection = false } = {},
+) {
+  const schedules = await listAvailableSchedules(employee);
+  const resolved = scheduleId
+    ? schedules.find((item) => item._id.toString() === scheduleId.toString())
+    : schedules[0];
+  if (scheduleId && !resolved)
+    throw new AppError('The selected work schedule is not available to your account', {
+      statusCode: 422,
+      code: 'WORK_SCHEDULE_NOT_AVAILABLE',
+    });
+  if (!scheduleId && requireSelection && schedules.length > 1)
+    throw new AppError('Select a work schedule before checking in', {
+      statusCode: 409,
+      code: 'WORK_SCHEDULE_SELECTION_REQUIRED',
+    });
   if (!resolved && required)
     throw new AppError('No active work schedule is configured for your department', {
       statusCode: 409,
@@ -147,6 +187,7 @@ export async function getAttendanceSummary(query, user) {
         absent: { $sum: { $cond: [{ $eq: ['$status', 'absent'] }, 1, 0] } },
         leave: { $sum: { $cond: [{ $eq: ['$status', 'leave'] }, 1, 0] } },
         workedMinutes: { $sum: '$workedMinutes' },
+        overtimeMinutes: { $sum: '$overtimeMinutes' },
       },
     },
   ]);
@@ -159,38 +200,82 @@ export async function getAttendanceSummary(query, user) {
     absent: summary?.absent ?? 0,
     leave: summary?.leave ?? 0,
     workedMinutes: summary?.workedMinutes ?? 0,
+    overtimeMinutes: summary?.overtimeMinutes ?? 0,
   };
 }
 
-export async function getTodayAttendance(user) {
-  const employee = await activeEmployee(user._id);
-  const schedule = await resolveSchedule(employee, { required: false });
-  if (!schedule)
-    return {
-      attendance: null,
-      schedule: null,
-      workDate: null,
-      configurationRequired: true,
-    };
+function scheduleDay(schedule) {
   const workDate = workDateFor(new Date(), schedule.timezone);
   const weekday = new Date(`${workDate}T00:00:00.000Z`).getUTCDay();
-  const attendance = await Attendance.findOne({ employee: user._id, workDate }).populate(
-    attendancePopulate,
-  );
+  return { workDate, isWorkingDay: schedule.workingDays.includes(weekday) };
+}
+
+function publicToday({ attendance, schedule, schedules, configurationRequired = false }) {
+  if (!schedule)
+    return {
+      attendance: attendance ?? null,
+      schedule: null,
+      schedules,
+      workDate: null,
+      isWorkingDay: false,
+      selectionRequired: schedules.length > 1,
+      configurationRequired,
+    };
+  const { workDate, isWorkingDay } = scheduleDay(schedule);
   return {
-    attendance,
+    attendance: attendance ?? null,
     schedule,
+    schedules,
     workDate,
-    isWorkingDay: schedule.workingDays.includes(weekday),
-    configurationRequired: false,
+    isWorkingDay,
+    selectionRequired: false,
+    configurationRequired,
   };
 }
 
-export async function checkIn(user, note, context) {
+export async function getTodayAttendance(user, scheduleId) {
+  const employee = await activeEmployee(user._id);
+  const schedules = await listAvailableSchedules(employee);
+  if (!schedules.length) return publicToday({ schedules, configurationRequired: true });
+
+  if (scheduleId && !schedules.some((item) => item._id.toString() === scheduleId.toString()))
+    throw new AppError('The selected work schedule is not available to your account', {
+      statusCode: 422,
+      code: 'WORK_SCHEDULE_NOT_AVAILABLE',
+    });
+
+  const currentAttendance = await Attendance.findOne({
+    employee: user._id,
+    $or: schedules.map((schedule) => ({
+      schedule: schedule._id,
+      workDate: scheduleDay(schedule).workDate,
+    })),
+  })
+    .sort({ checkInAt: -1 })
+    .populate(attendancePopulate);
+  if (currentAttendance) {
+    const attendanceSchedule = currentAttendance.schedule?.toJSON
+      ? currentAttendance.schedule.toJSON()
+      : currentAttendance.schedule;
+    return publicToday({ attendance: currentAttendance, schedule: attendanceSchedule, schedules });
+  }
+
+  const selectedSchedule = scheduleId
+    ? schedules.find((item) => item._id.toString() === scheduleId.toString())
+    : schedules.length === 1
+      ? schedules[0]
+      : null;
+  return publicToday({ schedule: selectedSchedule, schedules });
+}
+
+export async function checkIn(user, input, context) {
   if (!hasPermission(user, PERMISSIONS.ATTENDANCE_CHECK_SELF))
     throw new AppError('You cannot check in', { statusCode: 403, code: 'PERMISSION_DENIED' });
   const employee = await activeEmployee(user._id);
-  const schedule = await resolveSchedule(employee);
+  const schedule = await resolveSchedule(employee, {
+    scheduleId: input.schedule,
+    requireSelection: true,
+  });
   const now = new Date();
   const workDate = workDateFor(now, schedule.timezone);
   const weekday = new Date(`${workDate}T00:00:00.000Z`).getUTCDay();
@@ -224,7 +309,7 @@ export async function checkIn(user, note, context) {
       checkInAt: now,
       status,
       source: ATTENDANCE_SOURCES.SELF_SERVICE,
-      note,
+      note: input.note,
     });
   } catch (error) {
     if (error?.code === 11000)
@@ -267,10 +352,7 @@ export async function checkOut(user, note, context) {
     (attendance.schedule && (await WorkSchedule.findById(attendance.schedule).lean())) ??
     (await resolveSchedule(await activeEmployee(user._id)));
   attendance.checkOutAt = now;
-  attendance.workedMinutes = Math.max(
-    0,
-    Math.floor((now.getTime() - attendance.checkInAt.getTime()) / 60_000) - schedule.breakMinutes,
-  );
+  Object.assign(attendance, calculateWorkDuration(attendance.checkInAt, now, schedule));
   if (attendance.workedMinutes < schedule.halfDayMinutes)
     attendance.status = ATTENDANCE_STATUSES.HALF_DAY;
   if (note) attendance.note = note;
@@ -280,7 +362,11 @@ export async function checkOut(user, note, context) {
     action: 'attendance.checked_out',
     targetType: 'Attendance',
     targetId: attendance._id,
-    metadata: { workedMinutes: attendance.workedMinutes },
+    metadata: {
+      workedMinutes: attendance.workedMinutes,
+      regularMinutes: attendance.regularMinutes,
+      overtimeMinutes: attendance.overtimeMinutes,
+    },
     ...context,
   });
   return attendance.populate(attendancePopulate);
@@ -315,10 +401,12 @@ export async function adjustAttendance(id, input, user, context) {
         code: 'INVALID_ATTENDANCE_TIMES',
       });
     const schedule = attendance.schedule ? await WorkSchedule.findById(attendance.schedule) : null;
-    attendance.workedMinutes = Math.max(
-      0,
-      Math.floor((attendance.checkOutAt - attendance.checkInAt) / 60_000) -
-        (schedule?.breakMinutes ?? 0),
+    Object.assign(
+      attendance,
+      calculateWorkDuration(attendance.checkInAt, attendance.checkOutAt, {
+        breakMinutes: schedule?.breakMinutes ?? 0,
+        fullDayMinutes: schedule?.fullDayMinutes ?? 2880,
+      }),
     );
   }
   await attendance.save();

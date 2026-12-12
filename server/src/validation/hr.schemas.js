@@ -36,7 +36,17 @@ export const attendanceSummarySchema = z.object({
   }),
 });
 
+export const attendanceTodaySchema = z.object({
+  query: z.object({ schedule: objectId.optional() }),
+});
+
 export const attendanceNoteSchema = z.object({ body: z.object({ note: optionalText(1000) }) });
+export const attendanceCheckInSchema = z.object({
+  body: z.object({
+    schedule: objectId.optional(),
+    note: optionalText(1000),
+  }),
+});
 
 export const attendanceIdSchema = z.object({
   params: z.object({ attendanceId: objectId }),
