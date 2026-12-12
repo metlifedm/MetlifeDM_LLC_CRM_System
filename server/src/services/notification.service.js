@@ -13,6 +13,7 @@ const preferenceKeys = {
   [NOTIFICATION_TYPES.TASK]: 'tasks',
   [NOTIFICATION_TYPES.LEAVE]: 'leave',
   [NOTIFICATION_TYPES.PROJECT]: 'projects',
+  [NOTIFICATION_TYPES.FINANCE]: 'finance',
   [NOTIFICATION_TYPES.SYSTEM]: 'system',
 };
 

@@ -29,5 +29,6 @@ export const NOTIFICATION_TYPES = Object.freeze({
   TASK: 'task',
   LEAVE: 'leave',
   PROJECT: 'project',
+  FINANCE: 'finance',
   SYSTEM: 'system',
 });

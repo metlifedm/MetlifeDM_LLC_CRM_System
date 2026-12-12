@@ -10,7 +10,7 @@ import {
 import { getRealtimeSocket } from '../../services/realtime.js';
 import { notificationsApi } from './communication.service.js';
 
-const channels = ['messages', 'announcements', 'tasks', 'leave', 'projects', 'system'];
+const channels = ['messages', 'announcements', 'tasks', 'leave', 'projects', 'finance', 'system'];
 
 export function NotificationsPage() {
   const navigate = useNavigate();

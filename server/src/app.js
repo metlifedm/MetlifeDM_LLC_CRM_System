@@ -23,6 +23,9 @@ import { attendanceRouter } from './routes/attendance.routes.js';
 import { leaveRouter } from './routes/leave.routes.js';
 import { communicationRouter } from './routes/communication.routes.js';
 import { notificationRouter } from './routes/notification.routes.js';
+import { financeRouter } from './routes/finance.routes.js';
+import { documentRouter } from './routes/document.routes.js';
+import { reportRouter } from './routes/report.routes.js';
 
 function validateOrigin(origin, callback) {
   if (!origin || env.corsOrigins.includes(origin)) {
@@ -49,7 +52,7 @@ export function createApp() {
       origin: validateOrigin,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-File-Name'],
     }),
   );
   app.use(compression());
@@ -96,6 +99,9 @@ export function createApp() {
   app.use(`${env.apiPrefix}/leave`, leaveRouter);
   app.use(`${env.apiPrefix}/communication`, communicationRouter);
   app.use(`${env.apiPrefix}/notifications`, notificationRouter);
+  app.use(`${env.apiPrefix}/finance`, financeRouter);
+  app.use(`${env.apiPrefix}/documents`, documentRouter);
+  app.use(`${env.apiPrefix}/reports`, reportRouter);
   app.use(`${env.apiPrefix}/users`, userRouter);
 
   app.use(notFoundHandler);

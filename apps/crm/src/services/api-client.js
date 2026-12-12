@@ -35,10 +35,21 @@ async function parseResponse(response) {
   return contentType?.includes('application/json') ? response.json() : undefined;
 }
 
-async function request(path, options = {}, allowRefresh = true) {
+function isRawBody(body) {
+  return (
+    typeof body === 'string' ||
+    body instanceof Blob ||
+    body instanceof ArrayBuffer ||
+    body instanceof FormData ||
+    body instanceof URLSearchParams
+  );
+}
+
+async function request(path, options = {}, allowRefresh = true, responseType = 'json') {
   const { skipAuth, skipRefresh, ...requestOptions } = options;
   const headers = new Headers(requestOptions.headers);
-  if (requestOptions.body && !headers.has('Content-Type'))
+  const rawBody = requestOptions.body && isRawBody(requestOptions.body);
+  if (requestOptions.body && !rawBody && !headers.has('Content-Type'))
     headers.set('Content-Type', 'application/json');
   if (accessToken && !skipAuth) headers.set('Authorization', `Bearer ${accessToken}`);
 
@@ -47,16 +58,15 @@ async function request(path, options = {}, allowRefresh = true) {
     headers,
     credentials: 'include',
     body:
-      requestOptions.body && typeof requestOptions.body !== 'string'
-        ? JSON.stringify(requestOptions.body)
-        : requestOptions.body,
+      requestOptions.body && !rawBody ? JSON.stringify(requestOptions.body) : requestOptions.body,
   });
-  const payload = await parseResponse(response);
 
   if (response.status === 401 && allowRefresh && !skipRefresh) {
     const refreshed = await refreshAccessToken().catch(() => false);
-    if (refreshed) return request(path, options, false);
+    if (refreshed) return request(path, options, false, responseType);
   }
+
+  const payload = await parseResponse(response);
 
   if (!response.ok) {
     throw new ApiError(payload?.error?.message || 'The request could not be completed', {
@@ -66,6 +76,7 @@ async function request(path, options = {}, allowRefresh = true) {
     });
   }
 
+  if (responseType === 'blob') return response.blob();
   return payload?.data;
 }
 
@@ -94,4 +105,8 @@ export async function refreshAccessToken() {
 
 export function apiRequest(path, options) {
   return request(path, options);
+}
+
+export function apiDownload(path, options) {
+  return request(path, options, true, 'blob');
 }

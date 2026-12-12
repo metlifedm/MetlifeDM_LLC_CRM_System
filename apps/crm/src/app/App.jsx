@@ -79,6 +79,21 @@ const NotificationsPage = lazy(() =>
     default: module.NotificationsPage,
   })),
 );
+const FinancePage = lazy(() =>
+  import('../features/finance/FinancePage.jsx').then((module) => ({
+    default: module.FinancePage,
+  })),
+);
+const DocumentsPage = lazy(() =>
+  import('../features/finance/DocumentsPage.jsx').then((module) => ({
+    default: module.DocumentsPage,
+  })),
+);
+const ReportsPage = lazy(() =>
+  import('../features/finance/ReportsPage.jsx').then((module) => ({
+    default: module.ReportsPage,
+  })),
+);
 
 function RouteLoading() {
   return (
@@ -143,6 +158,9 @@ export function App() {
             <Route path="messages" element={<MessagesPage />} />
             <Route path="announcements" element={<AnnouncementsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="finance" element={<FinancePage />} />
+            <Route path="documents" element={<DocumentsPage />} />
+            <Route path="reports" element={<ReportsPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="security" element={<SecurityPage />} />
             <Route path="change-password" element={<ChangePasswordPage />} />

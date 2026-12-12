@@ -2,7 +2,7 @@
 
 Enterprise CRM and business management platform for MetlifeDM LLC. This npm-workspaces monorepo
 contains the completed platform foundation, identity system, CRM workspace, organization/HR core,
-sales/delivery operations, workforce HR operations, and communication through Phase 7.
+sales/delivery operations, workforce HR operations, communication, and finance through Phase 8.
 
 ## Completed phases
 
@@ -97,6 +97,19 @@ sales/delivery operations, workforce HR operations, and communication through Ph
 - Optional opt-in Brevo email delivery while in-app notifications remain fully functional without it
 - Responsive Messages, Announcements, and Notifications screens with live topbar alerts
 
+### Phase 8: finance, documents, and reports
+
+- Server-calculated invoices with line items, tax, discounts, issue workflow, balances, and PDFs
+- Transaction-safe manual payment records and CEO-controlled payment voiding with audit history
+- Employee expense submission, department approval/rejection, and CEO reimbursement workflow
+- Confidential payroll drafts, approvals, payment status, employee-only access, and payslip PDFs
+- Private Cloudinary document storage with signature checks, 10 MB limits, scoped metadata, and
+  five-minute authorized download links
+- Company, department, private, and CRM-record document visibility with soft archival and auditing
+- Finance, sales, projects, and workforce reports with role-aware queries and 366-day range limits
+- CSV exports protected against spreadsheet formulas and generated PDF report exports
+- Responsive Finance, Document Vault, and Reports screens for CEO, supervisor, and employee roles
+
 No live credentials, production data, or demo accounts are committed.
 
 ## Repository structure
@@ -170,6 +183,10 @@ falls back to another database.
 After the first CEO signs in, open **HR operations** and create a company-default work schedule
 and at least one leave category. Attendance check-in and leave requests intentionally remain
 unavailable until those policies are configured.
+
+To use the Document Vault, set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and
+`CLOUDINARY_API_SECRET` in `server/.env`. The API can start without them, but document upload and
+download deliberately return `503` until private storage is configured.
 
 ## Create the initial CEO
 
@@ -284,13 +301,34 @@ second CEO after company accounts exist.
 | `PATCH`           | `/api/v1/notifications/:notificationId/read`             | Mark one personal alert read           |
 | `GET`, `PATCH`    | `/api/v1/notifications/preferences/me`                   | Manage in-app/email preferences        |
 
+### Finance, document, and report API
+
+| Method          | Endpoint                                       | Purpose                                  |
+| --------------- | ---------------------------------------------- | ---------------------------------------- |
+| `GET`, `POST`   | `/api/v1/finance/invoices`                     | Scoped invoice list and draft creation   |
+| `GET`, `PATCH`  | `/api/v1/finance/invoices/:invoiceId`          | Read or update a draft invoice           |
+| `POST`          | `/api/v1/finance/invoices/:invoiceId/issue`    | Issue a finalized draft                  |
+| `GET`           | `/api/v1/finance/invoices/:invoiceId/pdf`      | Generate an authorized invoice PDF       |
+| `POST`          | `/api/v1/finance/invoices/:invoiceId/payments` | Record an external/manual payment        |
+| `GET`           | `/api/v1/finance/payments`                     | List department-scoped payment records   |
+| `POST`          | `/api/v1/finance/payments/:paymentId/void`     | CEO-only audited payment reversal        |
+| `GET`, `POST`   | `/api/v1/finance/expenses`                     | List or submit employee expenses         |
+| `POST`          | `/api/v1/finance/expenses/:expenseId/review`   | Approve, reject, or reimburse an expense |
+| `GET`, `POST`   | `/api/v1/finance/payroll`                      | Self-scoped list or CEO draft creation   |
+| `PATCH`, `GET`  | `/api/v1/finance/payroll/:id/status` or `/pdf` | Advance payroll or download a payslip    |
+| `GET`, `POST`   | `/api/v1/documents` or `/documents/upload`     | List metadata or upload a private asset  |
+| `GET`, `DELETE` | `/api/v1/documents/:id/download` or `/:id`     | Authorized link or scoped soft archival  |
+| `GET`           | `/api/v1/reports/:type`                        | Generate a role-scoped live report       |
+| `GET`           | `/api/v1/reports/:type/export.csv`             | Export a formula-safe CSV                |
+| `GET`           | `/api/v1/reports/:type/export.pdf`             | Export a generated PDF report            |
+
 ## Security and environment rules
 
 - Server secrets belong only in `server/.env`; every client-side `VITE_*` value is public.
 - Access tokens are never placed in local/session storage. Refresh tokens are never returned in
   JSON or stored in plaintext in MongoDB.
-- Cloudinary remains optional until document management. Brevo is optional: without it, all
-  notification features continue in-app and email delivery stays disabled.
+- Cloudinary is required only for Document Vault upload/download. Brevo remains optional: without
+  it, all notification features continue in-app and email delivery stays disabled.
 - In production, use `MONGODB_AUTO_INDEX=false`, `COOKIE_SECURE=true`, the correct `COOKIE_DOMAIN`,
   an explicit `CORS_ORIGINS` allow-list, and the correct reverse-proxy `TRUST_PROXY` value.
 - Email-backed password recovery will be completed with transactional email delivery so reset
@@ -325,8 +363,9 @@ second CEO after company accounts exist.
    department reports, and audited approval/correction workflows.
 7. **Communication (complete):** messaging, announcements, presence, read receipts, persistent
    notifications, preferences, and optional Brevo email alerts.
-8. **Finance and documents:** invoices, payments, expenses, profitability, and Cloudinary files.
-9. **Analytics and administration:** reports, exports, performance, settings, and retention.
+8. **Finance, documents, and reports (complete):** invoices, external payment records, expenses,
+   payroll, private Cloudinary files, live reports, and CSV/PDF exports.
+9. **Administration and analytics expansion:** settings, retention, forecasting, and performance.
 10. **Release hardening:** integration/security tests, performance/accessibility, CI/CD, monitoring,
     backup/recovery, and deployment documentation.
 

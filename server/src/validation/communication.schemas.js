@@ -136,6 +136,7 @@ const preferenceChannels = z
     tasks: z.boolean().optional(),
     leave: z.boolean().optional(),
     projects: z.boolean().optional(),
+    finance: z.boolean().optional(),
     system: z.boolean().optional(),
   })
   .optional();
