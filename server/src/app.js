@@ -19,6 +19,8 @@ import { projectRouter } from './routes/project.routes.js';
 import { userRouter } from './routes/user.routes.js';
 import { teamRouter } from './routes/team.routes.js';
 import { taskRouter } from './routes/task.routes.js';
+import { attendanceRouter } from './routes/attendance.routes.js';
+import { leaveRouter } from './routes/leave.routes.js';
 
 function validateOrigin(origin, callback) {
   if (!origin || env.corsOrigins.includes(origin)) {
@@ -88,6 +90,8 @@ export function createApp() {
   app.use(`${env.apiPrefix}/clients`, clientRouter);
   app.use(`${env.apiPrefix}/projects`, projectRouter);
   app.use(`${env.apiPrefix}/tasks`, taskRouter);
+  app.use(`${env.apiPrefix}/attendance`, attendanceRouter);
+  app.use(`${env.apiPrefix}/leave`, leaveRouter);
   app.use(`${env.apiPrefix}/users`, userRouter);
 
   app.use(notFoundHandler);

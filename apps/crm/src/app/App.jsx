@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { AuthInitializer, ProtectedRoute } from '../features/auth/AuthGate.jsx';
+import { AuthInitializer, ProtectedRoute, RequireRole } from '../features/auth/AuthGate.jsx';
 import { LoginPage } from '../features/auth/LoginPage.jsx';
 import { CrmLayout } from '../layouts/CrmLayout.jsx';
 
@@ -50,6 +50,19 @@ const ProjectsPage = lazy(() =>
 );
 const TasksPage = lazy(() =>
   import('../features/work/TasksPage.jsx').then((module) => ({ default: module.TasksPage })),
+);
+const AttendancePage = lazy(() =>
+  import('../features/hr/AttendancePage.jsx').then((module) => ({
+    default: module.AttendancePage,
+  })),
+);
+const LeavePage = lazy(() =>
+  import('../features/hr/LeavePage.jsx').then((module) => ({ default: module.LeavePage })),
+);
+const HrOperationsPage = lazy(() =>
+  import('../features/hr/HrOperationsPage.jsx').then((module) => ({
+    default: module.HrOperationsPage,
+  })),
 );
 
 function RouteLoading() {
@@ -102,6 +115,16 @@ export function App() {
             <Route path="clients" element={<ClientsPage />} />
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="tasks" element={<TasksPage />} />
+            <Route path="attendance" element={<AttendancePage />} />
+            <Route path="leave" element={<LeavePage />} />
+            <Route
+              path="hr"
+              element={
+                <RequireRole roles={['ceo', 'supervisor']}>
+                  <HrOperationsPage />
+                </RequireRole>
+              }
+            />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="security" element={<SecurityPage />} />
             <Route path="change-password" element={<ChangePasswordPage />} />

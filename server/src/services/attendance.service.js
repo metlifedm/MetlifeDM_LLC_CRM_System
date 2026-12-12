@@ -1,0 +1,395 @@
+import { ATTENDANCE_SOURCES, ATTENDANCE_STATUSES } from '../constants/hr.constants.js';
+import { Attendance } from '../models/attendance.model.js';
+import { Department } from '../models/department.model.js';
+import { User } from '../models/user.model.js';
+import { WorkSchedule } from '../models/work-schedule.model.js';
+import { AppError } from '../utils/app-error.js';
+import { recordAuditEvent } from './audit.service.js';
+import { canManageWorkforceEmployee, workforceScope } from './hr-access.service.js';
+import { assignedDepartmentIds } from './organization-access.service.js';
+import { hasPermission } from './permission.service.js';
+import { PERMISSIONS } from '../constants/auth.constants.js';
+
+const attendancePopulate = [
+  { path: 'employee', select: 'firstName lastName employeeId department jobTitle' },
+  { path: 'department', select: 'name code' },
+  { path: 'schedule', select: 'name timezone startTime endTime' },
+  { path: 'adjustedBy', select: 'firstName lastName employeeId' },
+];
+
+function pagination(query, total) {
+  return {
+    page: query.page,
+    limit: query.limit,
+    total,
+    pages: Math.max(1, Math.ceil(total / query.limit)),
+  };
+}
+
+function localParts(date, timezone) {
+  return Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(date)
+      .filter((part) => part.type !== 'literal')
+      .map((part) => [part.type, part.value]),
+  );
+}
+
+export function workDateFor(date, timezone) {
+  const parts = localParts(date, timezone);
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+function localMinutes(date, timezone) {
+  const parts = localParts(date, timezone);
+  return Number(parts.hour) * 60 + Number(parts.minute);
+}
+
+function clockMinutes(value) {
+  const [hours, minutes] = value.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+export async function resolveSchedule(employee) {
+  const departmentOptions = employee.department ? [{ department: employee.department }] : [];
+  const schedules = await WorkSchedule.find({
+    archivedAt: null,
+    active: true,
+    $or: [...departmentOptions, { department: { $exists: false } }, { department: null }],
+  }).lean();
+  const schedule = schedules.find(
+    (item) => item.department?.toString() === employee.department?.toString(),
+  );
+  const resolved = schedule ?? schedules.find((item) => !item.department);
+  if (!resolved)
+    throw new AppError('No active work schedule is configured for your department', {
+      statusCode: 409,
+      code: 'WORK_SCHEDULE_MISSING',
+    });
+  return resolved;
+}
+
+function validateTimezone(timezone) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format();
+  } catch {
+    throw new AppError('Timezone must be a valid IANA timezone', {
+      statusCode: 422,
+      code: 'INVALID_TIMEZONE',
+    });
+  }
+}
+
+async function validateScheduleDepartment(department) {
+  if (department && !(await Department.exists({ _id: department, archivedAt: null })))
+    throw new AppError('Schedule department was not found', {
+      statusCode: 422,
+      code: 'DEPARTMENT_NOT_FOUND',
+    });
+}
+
+async function activeEmployee(id) {
+  const employee = await User.findOne({ _id: id, archivedAt: null });
+  if (!employee)
+    throw new AppError('Employee was not found', { statusCode: 404, code: 'EMPLOYEE_NOT_FOUND' });
+  return employee;
+}
+
+export async function listAttendance(query, user) {
+  const filters = [workforceScope(user)];
+  if (query.employee) filters.push({ employee: query.employee });
+  if (query.department) filters.push({ department: query.department });
+  if (query.status) filters.push({ status: query.status });
+  if (query.from || query.to) {
+    filters.push({
+      workDate: {
+        ...(query.from ? { $gte: query.from } : {}),
+        ...(query.to ? { $lte: query.to } : {}),
+      },
+    });
+  }
+  const filter = { $and: filters };
+  const [records, total] = await Promise.all([
+    Attendance.find(filter)
+      .sort({ workDate: -1, checkInAt: -1 })
+      .skip((query.page - 1) * query.limit)
+      .limit(query.limit)
+      .populate(attendancePopulate),
+    Attendance.countDocuments(filter),
+  ]);
+  return { records, pagination: pagination(query, total) };
+}
+
+export async function getAttendanceSummary(query, user) {
+  const month = query.month ?? new Date().toISOString().slice(0, 7);
+  const filters = [workforceScope(user), { workDate: { $regex: `^${month}` } }];
+  if (query.employee) filters.push({ employee: query.employee });
+  if (query.department) filters.push({ department: query.department });
+  const [summary] = await Attendance.aggregate([
+    { $match: { $and: filters } },
+    {
+      $group: {
+        _id: null,
+        totalRecords: { $sum: 1 },
+        present: {
+          $sum: { $cond: [{ $in: ['$status', ['present', 'late']] }, 1, 0] },
+        },
+        late: { $sum: { $cond: [{ $eq: ['$status', 'late'] }, 1, 0] } },
+        halfDays: { $sum: { $cond: [{ $eq: ['$status', 'half_day'] }, 1, 0] } },
+        absent: { $sum: { $cond: [{ $eq: ['$status', 'absent'] }, 1, 0] } },
+        leave: { $sum: { $cond: [{ $eq: ['$status', 'leave'] }, 1, 0] } },
+        workedMinutes: { $sum: '$workedMinutes' },
+      },
+    },
+  ]);
+  return {
+    month,
+    totalRecords: summary?.totalRecords ?? 0,
+    present: summary?.present ?? 0,
+    late: summary?.late ?? 0,
+    halfDays: summary?.halfDays ?? 0,
+    absent: summary?.absent ?? 0,
+    leave: summary?.leave ?? 0,
+    workedMinutes: summary?.workedMinutes ?? 0,
+  };
+}
+
+export async function getTodayAttendance(user) {
+  const employee = await activeEmployee(user._id);
+  const schedule = await resolveSchedule(employee);
+  const workDate = workDateFor(new Date(), schedule.timezone);
+  const attendance = await Attendance.findOne({ employee: user._id, workDate }).populate(
+    attendancePopulate,
+  );
+  return { attendance, schedule, workDate };
+}
+
+export async function checkIn(user, note, context) {
+  if (!hasPermission(user, PERMISSIONS.ATTENDANCE_CHECK_SELF))
+    throw new AppError('You cannot check in', { statusCode: 403, code: 'PERMISSION_DENIED' });
+  const employee = await activeEmployee(user._id);
+  const schedule = await resolveSchedule(employee);
+  const now = new Date();
+  const workDate = workDateFor(now, schedule.timezone);
+  const weekday = new Date(`${workDate}T00:00:00.000Z`).getUTCDay();
+  if (!schedule.workingDays.includes(weekday))
+    throw new AppError('Today is not a working day in your assigned schedule', {
+      statusCode: 409,
+      code: 'NON_WORKING_DAY',
+    });
+  if (
+    await Attendance.exists({
+      employee: user._id,
+      checkInAt: { $exists: true },
+      checkOutAt: { $exists: false },
+    })
+  )
+    throw new AppError('Complete your open attendance shift before checking in again', {
+      statusCode: 409,
+      code: 'OPEN_ATTENDANCE_SHIFT',
+    });
+  const status =
+    localMinutes(now, schedule.timezone) > clockMinutes(schedule.startTime) + schedule.graceMinutes
+      ? ATTENDANCE_STATUSES.LATE
+      : ATTENDANCE_STATUSES.PRESENT;
+  let attendance;
+  try {
+    attendance = await Attendance.create({
+      employee: user._id,
+      department: employee.department,
+      schedule: schedule._id,
+      workDate,
+      checkInAt: now,
+      status,
+      source: ATTENDANCE_SOURCES.SELF_SERVICE,
+      note,
+    });
+  } catch (error) {
+    if (error?.code === 11000)
+      throw new AppError('You have already checked in for this work date', {
+        statusCode: 409,
+        code: 'ALREADY_CHECKED_IN',
+      });
+    throw error;
+  }
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'attendance.checked_in',
+    targetType: 'Attendance',
+    targetId: attendance._id,
+    ...context,
+  });
+  return attendance.populate(attendancePopulate);
+}
+
+export async function checkOut(user, note, context) {
+  if (!hasPermission(user, PERMISSIONS.ATTENDANCE_CHECK_SELF))
+    throw new AppError('You cannot check out', { statusCode: 403, code: 'PERMISSION_DENIED' });
+  const now = new Date();
+  const attendance = await Attendance.findOne({
+    employee: user._id,
+    checkInAt: { $exists: true },
+    checkOutAt: { $exists: false },
+  }).sort({ checkInAt: -1 });
+  if (!attendance?.checkInAt)
+    throw new AppError('Check in before checking out', {
+      statusCode: 409,
+      code: 'CHECK_IN_REQUIRED',
+    });
+  if (attendance.checkOutAt)
+    throw new AppError('You have already checked out for this work date', {
+      statusCode: 409,
+      code: 'ALREADY_CHECKED_OUT',
+    });
+  const schedule =
+    (attendance.schedule && (await WorkSchedule.findById(attendance.schedule).lean())) ??
+    (await resolveSchedule(await activeEmployee(user._id)));
+  attendance.checkOutAt = now;
+  attendance.workedMinutes = Math.max(
+    0,
+    Math.floor((now.getTime() - attendance.checkInAt.getTime()) / 60_000) - schedule.breakMinutes,
+  );
+  if (attendance.workedMinutes < schedule.halfDayMinutes)
+    attendance.status = ATTENDANCE_STATUSES.HALF_DAY;
+  if (note) attendance.note = note;
+  await attendance.save();
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'attendance.checked_out',
+    targetType: 'Attendance',
+    targetId: attendance._id,
+    metadata: { workedMinutes: attendance.workedMinutes },
+    ...context,
+  });
+  return attendance.populate(attendancePopulate);
+}
+
+export async function adjustAttendance(id, input, user, context) {
+  const attendance = await Attendance.findById(id);
+  if (!attendance)
+    throw new AppError('Attendance record was not found', {
+      statusCode: 404,
+      code: 'ATTENDANCE_NOT_FOUND',
+    });
+  const employee = await activeEmployee(attendance.employee);
+  const permitted =
+    hasPermission(user, PERMISSIONS.ATTENDANCE_ADJUST_ANY) ||
+    (hasPermission(user, PERMISSIONS.ATTENDANCE_ADJUST_DEPARTMENT) &&
+      canManageWorkforceEmployee(user, employee) &&
+      user._id.toString() !== employee._id.toString());
+  if (!permitted)
+    throw new AppError('You cannot adjust this attendance record', {
+      statusCode: 403,
+      code: 'RESOURCE_ACCESS_DENIED',
+    });
+  Object.assign(attendance, input, {
+    adjustedBy: user._id,
+    source: ATTENDANCE_SOURCES.MANUAL,
+  });
+  if (attendance.checkInAt && attendance.checkOutAt) {
+    if (attendance.checkOutAt <= attendance.checkInAt)
+      throw new AppError('Check-out must be after check-in', {
+        statusCode: 422,
+        code: 'INVALID_ATTENDANCE_TIMES',
+      });
+    const schedule = attendance.schedule ? await WorkSchedule.findById(attendance.schedule) : null;
+    attendance.workedMinutes = Math.max(
+      0,
+      Math.floor((attendance.checkOutAt - attendance.checkInAt) / 60_000) -
+        (schedule?.breakMinutes ?? 0),
+    );
+  }
+  await attendance.save();
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'attendance.adjusted',
+    targetType: 'Attendance',
+    targetId: attendance._id,
+    metadata: { reason: input.adjustmentReason, fields: Object.keys(input) },
+    ...context,
+  });
+  return attendance.populate(attendancePopulate);
+}
+
+export async function listSchedules(user) {
+  const departments = assignedDepartmentIds(user);
+  const filter = hasPermission(user, PERMISSIONS.HR_SETTINGS_MANAGE)
+    ? { archivedAt: null }
+    : {
+        archivedAt: null,
+        active: true,
+        $or: [
+          ...(departments.length ? [{ department: { $in: departments } }] : []),
+          { department: { $exists: false } },
+          { department: null },
+        ],
+      };
+  return WorkSchedule.find(filter)
+    .sort({ department: 1, name: 1 })
+    .populate('department', 'name code');
+}
+
+export async function createSchedule(input, user, context) {
+  if (!hasPermission(user, PERMISSIONS.HR_SETTINGS_MANAGE))
+    throw new AppError('Only HR administrators can configure schedules', {
+      statusCode: 403,
+      code: 'PERMISSION_DENIED',
+    });
+  validateTimezone(input.timezone);
+  await validateScheduleDepartment(input.department);
+  const schedule = await WorkSchedule.create({ ...input, createdBy: user._id });
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'work_schedule.created',
+    targetType: 'WorkSchedule',
+    targetId: schedule._id,
+    ...context,
+  });
+  return schedule.populate('department', 'name code');
+}
+
+export async function updateSchedule(id, input, user, context) {
+  if (!hasPermission(user, PERMISSIONS.HR_SETTINGS_MANAGE))
+    throw new AppError('Only HR administrators can configure schedules', {
+      statusCode: 403,
+      code: 'PERMISSION_DENIED',
+    });
+  const schedule = await WorkSchedule.findOne({ _id: id, archivedAt: null });
+  if (!schedule)
+    throw new AppError('Work schedule was not found', {
+      statusCode: 404,
+      code: 'WORK_SCHEDULE_NOT_FOUND',
+    });
+  const nextTimezone = input.timezone ?? schedule.timezone;
+  validateTimezone(nextTimezone);
+  await validateScheduleDepartment(input.department);
+  Object.assign(schedule, input);
+  if (schedule.endTime <= schedule.startTime)
+    throw new AppError('End time must be after start time', {
+      statusCode: 422,
+      code: 'INVALID_SCHEDULE_HOURS',
+    });
+  if (schedule.halfDayMinutes > schedule.fullDayMinutes)
+    throw new AppError('Half-day minutes cannot exceed full-day minutes', {
+      statusCode: 422,
+      code: 'INVALID_SCHEDULE_MINUTES',
+    });
+  await schedule.save();
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'work_schedule.updated',
+    targetType: 'WorkSchedule',
+    targetId: schedule._id,
+    metadata: { fields: Object.keys(input) },
+    ...context,
+  });
+  return schedule.populate('department', 'name code');
+}

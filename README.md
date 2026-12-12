@@ -2,7 +2,7 @@
 
 Enterprise CRM and business management platform for MetlifeDM LLC. This npm-workspaces monorepo
 contains the completed platform foundation, identity system, CRM workspace, organization/HR core,
-and sales/delivery operations through Phase 5.
+sales/delivery operations, and workforce HR operations through Phase 6.
 
 ## Completed phases
 
@@ -71,6 +71,19 @@ and sales/delivery operations through Phase 5.
 - Immutable audit events for material creation, updates, conversion, and task workflow transitions
 - Responsive, API-backed Leads, Clients, Projects, and Tasks screens with empty/error/loading states
 
+### Phase 6: attendance, leave, and HR operations
+
+- Server-authoritative employee check-in and check-out with duplicate/open-shift protection
+- Timezone-aware work dates, configurable working days, hours, breaks, grace periods, and day lengths
+- Daily attendance history, worked-minute calculation, monthly summaries, and status reporting
+- CEO-wide and supervisor-department attendance reports with audited manual corrections
+- Configurable paid/unpaid leave categories, allowances, notice periods, and duration policies
+- Employee leave applications with overlap checks and schedule-aware working-day calculation
+- Transaction-safe leave approval, rejection, cancellation, and balance reservation/restoration
+- Yearly leave balances with entitlement, carry-forward, usage, and audited CEO adjustments
+- Backend permission denials and department boundaries applied to attendance and leave resources
+- Responsive Attendance, Leave, and HR Operations screens backed entirely by live APIs
+
 No live credentials, production data, or demo accounts are committed.
 
 ## Repository structure
@@ -99,7 +112,8 @@ to the CRM.
 
 - Node.js 20.19 or newer (an active LTS release is recommended)
 - npm 10 or newer
-- MongoDB Atlas cluster or a local MongoDB instance
+- MongoDB Atlas cluster or a local MongoDB replica set (transactions are used for conversions and
+  leave-balance workflows)
 
 ## Setup
 
@@ -139,6 +153,10 @@ to the CRM.
 
 The API fails fast when configuration is invalid or MongoDB cannot be reached. It never silently
 falls back to another database.
+
+After the first CEO signs in, open **HR operations** and create a company-default work schedule
+and at least one leave category. Attendance check-in and leave requests intentionally remain
+unavailable until those policies are configured.
 
 ## Create the initial CEO
 
@@ -219,6 +237,24 @@ second CEO after company accounts exist.
 | `POST`         | `/api/v1/tasks/:taskId/comments`             | Add a task comment                       |
 | `POST`         | `/api/v1/tasks/:taskId/time-entries`         | Log task work time                       |
 
+### Attendance and HR API
+
+| Method         | Endpoint                                    | Purpose                                  |
+| -------------- | ------------------------------------------- | ---------------------------------------- |
+| `GET`          | `/api/v1/attendance`                        | Scoped attendance history                |
+| `GET`          | `/api/v1/attendance/summary`                | Monthly scoped attendance summary        |
+| `GET`          | `/api/v1/attendance/today`                  | Current employee shift and schedule      |
+| `POST`         | `/api/v1/attendance/check-in`               | Server-timed self check-in               |
+| `POST`         | `/api/v1/attendance/check-out`              | Server-timed self check-out              |
+| `PATCH`        | `/api/v1/attendance/:attendanceId`          | Audited management correction            |
+| `GET`, `POST`  | `/api/v1/attendance/settings/schedules`     | Read or configure working schedules      |
+| `PATCH`        | `/api/v1/attendance/settings/schedules/:id` | Update schedule state or policy          |
+| `GET`, `POST`  | `/api/v1/leave`                             | Scoped requests or employee application  |
+| `POST`         | `/api/v1/leave/:leaveId/review`             | Approve or reject a pending request      |
+| `POST`         | `/api/v1/leave/:leaveId/cancel`             | Cancel and safely restore approved leave |
+| `GET`, `POST`  | `/api/v1/leave/categories`                  | Read or configure leave categories       |
+| `GET`, `PATCH` | `/api/v1/leave/balances`                    | Read or adjust yearly balances           |
+
 ## Security and environment rules
 
 - Server secrets belong only in `server/.env`; every client-side `VITE_*` value is public.
@@ -255,7 +291,8 @@ second CEO after company accounts exist.
    hierarchy, employment profiles, scoped management, and immutable history.
 5. **Sales and delivery (complete):** leads, follow-ups, proposals, conversion, clients, projects,
    milestones, tasks, assignment, review workflows, comments, and time entries.
-6. **Workforce operations:** attendance, schedules, leave, payroll records, and company calendar.
+6. **Workforce and HR operations (complete):** attendance, schedules, leave categories, balances,
+   department reports, and audited approval/correction workflows.
 7. **Communication:** messaging, announcements, presence, notifications, Brevo email, and password
    recovery delivery.
 8. **Finance and documents:** invoices, payments, expenses, profitability, and Cloudinary files.
