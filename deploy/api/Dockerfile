@@ -1,4 +1,4 @@
-FROM node:24-alpine AS dependencies
+FROM node:25-alpine AS dependencies
 
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -7,7 +7,7 @@ COPY apps/crm/package.json apps/crm/package.json
 RUN npm ci --omit=dev --workspace @metlifedm/server --include-workspace-root=false \
     && npm cache clean --force
 
-FROM node:24-alpine AS runtime
+FROM node:25-alpine AS runtime
 
 ENV NODE_ENV=production
 WORKDIR /app
