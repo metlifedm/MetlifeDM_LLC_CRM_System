@@ -9,12 +9,16 @@ import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
 import { authRouter } from './routes/auth.routes.js';
+import { clientRouter } from './routes/client.routes.js';
 import { dashboardRouter } from './routes/dashboard.routes.js';
 import { departmentRouter } from './routes/department.routes.js';
 import { employeeRouter } from './routes/employee.routes.js';
 import { healthRouter } from './routes/health.routes.js';
+import { leadRouter } from './routes/lead.routes.js';
+import { projectRouter } from './routes/project.routes.js';
 import { userRouter } from './routes/user.routes.js';
 import { teamRouter } from './routes/team.routes.js';
+import { taskRouter } from './routes/task.routes.js';
 
 function validateOrigin(origin, callback) {
   if (!origin || env.corsOrigins.includes(origin)) {
@@ -80,6 +84,10 @@ export function createApp() {
   app.use(`${env.apiPrefix}/employees`, employeeRouter);
   app.use(`${env.apiPrefix}/departments`, departmentRouter);
   app.use(`${env.apiPrefix}/teams`, teamRouter);
+  app.use(`${env.apiPrefix}/leads`, leadRouter);
+  app.use(`${env.apiPrefix}/clients`, clientRouter);
+  app.use(`${env.apiPrefix}/projects`, projectRouter);
+  app.use(`${env.apiPrefix}/tasks`, taskRouter);
   app.use(`${env.apiPrefix}/users`, userRouter);
 
   app.use(notFoundHandler);

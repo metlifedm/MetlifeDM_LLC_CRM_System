@@ -39,6 +39,18 @@ const TeamsPage = lazy(() =>
     default: module.TeamsPage,
   })),
 );
+const LeadsPage = lazy(() =>
+  import('../features/work/LeadsPage.jsx').then((module) => ({ default: module.LeadsPage })),
+);
+const ClientsPage = lazy(() =>
+  import('../features/work/ClientsPage.jsx').then((module) => ({ default: module.ClientsPage })),
+);
+const ProjectsPage = lazy(() =>
+  import('../features/work/ProjectsPage.jsx').then((module) => ({ default: module.ProjectsPage })),
+);
+const TasksPage = lazy(() =>
+  import('../features/work/TasksPage.jsx').then((module) => ({ default: module.TasksPage })),
+);
 
 function RouteLoading() {
   return (
@@ -86,6 +98,10 @@ export function App() {
             <Route path="employees" element={<EmployeesPage />} />
             <Route path="departments" element={<DepartmentsPage />} />
             <Route path="teams" element={<TeamsPage />} />
+            <Route path="leads" element={<LeadsPage />} />
+            <Route path="clients" element={<ClientsPage />} />
+            <Route path="projects" element={<ProjectsPage />} />
+            <Route path="tasks" element={<TasksPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="security" element={<SecurityPage />} />
             <Route path="change-password" element={<ChangePasswordPage />} />

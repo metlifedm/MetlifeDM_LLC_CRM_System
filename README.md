@@ -1,8 +1,8 @@
 # MetlifeDM CRM
 
 Enterprise CRM and business management platform for MetlifeDM LLC. This npm-workspaces monorepo
-contains the completed platform foundation, identity system, CRM workspace, and organization/HR
-core through Phase 4.
+contains the completed platform foundation, identity system, CRM workspace, organization/HR core,
+and sales/delivery operations through Phase 5.
 
 ## Completed phases
 
@@ -58,6 +58,18 @@ core through Phase 4.
 - Backend resource checks for CEO, authorized supervisors, and employee self/team access
 - Audit events and refresh-session revocation for sensitive account changes
 - Fully functional responsive Employees, Departments, Teams, and populated My Profile screens
+
+### Phase 5: leads, clients, projects, and tasks
+
+- Role-scoped lead pipeline with sources, values, follow-ups, proposal details, notes, and stages
+- Transaction-safe lead conversion that creates the client and closes the lead atomically
+- Client accounts, contacts, services, contracts, account managers, departments, and lifecycle state
+- Project records with clients, managers, teams, members, budgets, schedules, progress, and milestones
+- Task boards with assignees, reviewers, priorities, checklists, deadlines, comments, and time entries
+- Enforced task workflow from todo through submission and management approval, rejection, or revision
+- CEO-wide, supervisor-department, and employee-assignment access boundaries across all work records
+- Immutable audit events for material creation, updates, conversion, and task workflow transitions
+- Responsive, API-backed Leads, Clients, Projects, and Tasks screens with empty/error/loading states
 
 No live credentials, production data, or demo accounts are committed.
 
@@ -187,6 +199,26 @@ second CEO after company accounts exist.
 | `POST`         | `/api/v1/teams/:teamId/members`                  | Allocate department employees  |
 | `DELETE`       | `/api/v1/teams/:teamId/members/:employeeId`      | Remove a team allocation       |
 
+### Sales and delivery API
+
+| Method         | Endpoint                                     | Purpose                                  |
+| -------------- | -------------------------------------------- | ---------------------------------------- |
+| `GET`, `POST`  | `/api/v1/leads`                              | List or create scoped leads              |
+| `GET`, `PATCH` | `/api/v1/leads/:leadId`                      | Read or update a scoped lead             |
+| `POST`         | `/api/v1/leads/:leadId/notes`                | Add a lead note                          |
+| `POST`         | `/api/v1/leads/:leadId/convert`              | Atomically convert a lead to a client    |
+| `GET`, `POST`  | `/api/v1/clients`                            | List or create clients                   |
+| `GET`, `PATCH` | `/api/v1/clients/:clientId`                  | Read or update a scoped client           |
+| `GET`, `POST`  | `/api/v1/projects`                           | List or create projects                  |
+| `GET`, `PATCH` | `/api/v1/projects/:projectId`                | Read or update a scoped project          |
+| `POST`         | `/api/v1/projects/:projectId/milestones`     | Add a project milestone                  |
+| `PATCH`        | `/api/v1/projects/:projectId/milestones/:id` | Update a project milestone               |
+| `GET`, `POST`  | `/api/v1/tasks`                              | List or create project tasks             |
+| `GET`, `PATCH` | `/api/v1/tasks/:taskId`                      | Read or update a scoped task             |
+| `POST`         | `/api/v1/tasks/:taskId/transitions`          | Run a validated task workflow transition |
+| `POST`         | `/api/v1/tasks/:taskId/comments`             | Add a task comment                       |
+| `POST`         | `/api/v1/tasks/:taskId/time-entries`         | Log task work time                       |
+
 ## Security and environment rules
 
 - Server secrets belong only in `server/.env`; every client-side `VITE_*` value is public.
@@ -221,14 +253,14 @@ second CEO after company accounts exist.
    layer, account routes, and real CEO/supervisor/employee dashboards.
 4. **Organization and HR (complete):** employees, departments, designations, teams, reporting
    hierarchy, employment profiles, scoped management, and immutable history.
-5. **Sales and clients:** leads, follow-ups, proposals, pipeline, conversion, and client records.
-6. **Projects and tasks:** projects, milestones, assignment, review workflows, time, and history.
-7. **Workforce operations:** attendance, schedules, leave, payroll records, and company calendar.
-8. **Communication:** messaging, announcements, presence, notifications, Brevo email, and password
+5. **Sales and delivery (complete):** leads, follow-ups, proposals, conversion, clients, projects,
+   milestones, tasks, assignment, review workflows, comments, and time entries.
+6. **Workforce operations:** attendance, schedules, leave, payroll records, and company calendar.
+7. **Communication:** messaging, announcements, presence, notifications, Brevo email, and password
    recovery delivery.
-9. **Finance and documents:** invoices, payments, expenses, profitability, and Cloudinary files.
-10. **Analytics and administration:** reports, exports, performance, settings, and retention.
-11. **Release hardening:** integration/security tests, performance/accessibility, CI/CD, monitoring,
+8. **Finance and documents:** invoices, payments, expenses, profitability, and Cloudinary files.
+9. **Analytics and administration:** reports, exports, performance, settings, and retention.
+10. **Release hardening:** integration/security tests, performance/accessibility, CI/CD, monitoring,
     backup/recovery, and deployment documentation.
 
 ## Troubleshooting

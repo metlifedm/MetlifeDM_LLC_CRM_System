@@ -1,4 +1,15 @@
-import { Building2, Gauge, LockKeyhole, Network, UserRound, UsersRound } from 'lucide-react';
+import {
+  BriefcaseBusiness,
+  Building2,
+  ContactRound,
+  Gauge,
+  Kanban,
+  ListChecks,
+  LockKeyhole,
+  Network,
+  UserRound,
+  UsersRound,
+} from 'lucide-react';
 
 export const navigationItems = Object.freeze([
   {
@@ -6,6 +17,34 @@ export const navigationItems = Object.freeze([
     description: 'Overview and activity',
     path: '/',
     icon: Gauge,
+    roles: ['ceo', 'supervisor', 'employee'],
+  },
+  {
+    label: 'Leads',
+    description: 'Sales pipeline and follow-ups',
+    path: '/leads',
+    icon: Kanban,
+    roles: ['ceo', 'supervisor', 'employee'],
+  },
+  {
+    label: 'Clients',
+    description: 'Client accounts and contracts',
+    path: '/clients',
+    icon: ContactRound,
+    roles: ['ceo', 'supervisor', 'employee'],
+  },
+  {
+    label: 'Projects',
+    description: 'Client delivery and milestones',
+    path: '/projects',
+    icon: BriefcaseBusiness,
+    roles: ['ceo', 'supervisor', 'employee'],
+  },
+  {
+    label: 'Tasks',
+    description: 'Assignments and reviews',
+    path: '/tasks',
+    icon: ListChecks,
     roles: ['ceo', 'supervisor', 'employee'],
   },
   {

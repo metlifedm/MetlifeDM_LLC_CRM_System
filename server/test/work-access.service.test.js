@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import mongoose from 'mongoose';
+import { PERMISSIONS, USER_ROLES } from '../src/constants/auth.constants.js';
+import { hasPermission } from '../src/services/permission.service.js';
+import {
+  canManageScoped,
+  clientScope,
+  isProjectManager,
+  leadScope,
+  projectScope,
+} from '../src/services/work-access.service.js';
+
+test('CEO has company-wide work scopes and every Phase 5 permission', () => {
+  const ceo = { _id: new mongoose.Types.ObjectId(), role: USER_ROLES.CEO };
+
+  assert.deepEqual(leadScope(ceo), {});
+  assert.deepEqual(clientScope(ceo), {});
+  assert.deepEqual(projectScope(ceo), {});
+  assert.equal(hasPermission(ceo, PERMISSIONS.LEADS_CONVERT), true);
+  assert.equal(hasPermission(ceo, PERMISSIONS.PROJECTS_CREATE), true);
+  assert.equal(hasPermission(ceo, PERMISSIONS.TASKS_REVIEW), true);
+});
+
+test('supervisor work scopes include their primary and authorized departments', () => {
+  const primaryDepartment = new mongoose.Types.ObjectId();
+  const authorizedDepartment = new mongoose.Types.ObjectId();
+  const supervisor = {
+    _id: new mongoose.Types.ObjectId(),
+    role: USER_ROLES.SUPERVISOR,
+    department: primaryDepartment,
+    authorizedDepartments: [authorizedDepartment],
+  };
+  const expectedDepartments = [primaryDepartment.toString(), authorizedDepartment.toString()];
+
+  assert.deepEqual(leadScope(supervisor).$or[1].department.$in, expectedDepartments);
+  assert.deepEqual(clientScope(supervisor).$or[1].department.$in, expectedDepartments);
+  assert.deepEqual(projectScope(supervisor).$or[2].department.$in, expectedDepartments);
+  assert.equal(canManageScoped(supervisor, { department: primaryDepartment }, 'assignedTo'), true);
+  assert.equal(
+    canManageScoped(supervisor, { department: new mongoose.Types.ObjectId() }, 'assignedTo'),
+    false,
+  );
+});
+
+test('employee scopes contain only directly assigned CRM work', () => {
+  const employee = { _id: new mongoose.Types.ObjectId(), role: USER_ROLES.EMPLOYEE };
+  const anotherEmployee = new mongoose.Types.ObjectId();
+
+  assert.deepEqual(leadScope(employee), { assignedTo: employee._id });
+  assert.deepEqual(clientScope(employee), { accountManager: employee._id });
+  assert.deepEqual(projectScope(employee), {
+    $or: [{ manager: employee._id }, { members: employee._id }],
+  });
+  assert.equal(canManageScoped(employee, { assignedTo: employee._id }, 'assignedTo'), true);
+  assert.equal(canManageScoped(employee, { assignedTo: anotherEmployee }, 'assignedTo'), false);
+  assert.equal(isProjectManager(employee, { manager: employee._id }), true);
+  assert.equal(hasPermission(employee, PERMISSIONS.CLIENTS_UPDATE_ASSIGNED), false);
+  assert.equal(hasPermission(employee, PERMISSIONS.TASKS_UPDATE_ASSIGNED), true);
+  assert.equal(hasPermission(employee, PERMISSIONS.TASKS_REVIEW), false);
+});
+
+test('explicit permission denials override role permissions', () => {
+  const supervisor = {
+    _id: new mongoose.Types.ObjectId(),
+    role: USER_ROLES.SUPERVISOR,
+    permissionOverrides: { denials: [PERMISSIONS.LEADS_CONVERT] },
+  };
+
+  assert.equal(hasPermission(supervisor, PERMISSIONS.LEADS_CONVERT), false);
+});
