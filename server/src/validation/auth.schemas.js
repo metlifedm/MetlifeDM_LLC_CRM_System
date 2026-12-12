@@ -49,6 +49,23 @@ export const changePasswordSchema = z.object({
     }),
 });
 
+export const forgotPasswordSchema = z.object({
+  body: z.object({ email: z.email().max(254) }),
+});
+
+export const resetPasswordSchema = z.object({
+  body: z
+    .object({
+      token: z.string().regex(/^[a-f\d]{64}$/i, 'Password reset token is invalid'),
+      newPassword: strongPassword,
+      confirmPassword: z.string(),
+    })
+    .refine((values) => values.newPassword === values.confirmPassword, {
+      path: ['confirmPassword'],
+      message: 'Password confirmation does not match',
+    }),
+});
+
 export const createUserSchema = z.object({
   body: z.object({
     employeeId: z.string().trim().min(1).max(40).optional(),

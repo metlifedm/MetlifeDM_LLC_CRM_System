@@ -1,0 +1,60 @@
+name: Continuous integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Quality, security, and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Run project checks
+        run: npm run check
+
+      - name: Enforce critical-module coverage
+        run: npm run test:coverage
+
+      - name: Audit dependencies
+        run: npm run security:audit
+
+  containers:
+    name: Production container builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: quality
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build API image
+        run: docker build --pull --file deploy/api/Dockerfile --tag metlifedm-crm-api:${{ github.sha }} .
+
+      - name: Build CRM image
+        run: docker build --pull --file deploy/crm/Dockerfile --tag metlifedm-crm-web:${{ github.sha }} .

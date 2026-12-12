@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import mongoose from 'mongoose';
 import { PERMISSIONS, USER_ROLES } from '../src/constants/auth.constants.js';
 import { hasPermission } from '../src/services/permission.service.js';
+import { projectTaskInternals } from '../src/services/project-task.service.js';
 import {
   canManageScoped,
   clientScope,
@@ -68,4 +69,14 @@ test('explicit permission denials override role permissions', () => {
   };
 
   assert.equal(hasPermission(supervisor, PERMISSIONS.LEADS_CONVERT), false);
+});
+
+test('task workflow only permits defined submission and review transitions', () => {
+  assert.equal(projectTaskInternals.canTransitionTask('todo', 'in_progress'), true);
+  assert.equal(projectTaskInternals.canTransitionTask('todo', 'approved'), false);
+  assert.equal(projectTaskInternals.canTransitionTask('in_progress', 'submitted'), true);
+  assert.equal(projectTaskInternals.canTransitionTask('submitted', 'approved'), true);
+  assert.equal(projectTaskInternals.canTransitionTask('submitted', 'revision'), true);
+  assert.equal(projectTaskInternals.canTransitionTask('approved', 'in_progress'), false);
+  assert.equal(projectTaskInternals.canTransitionTask('unknown', 'approved'), false);
 });

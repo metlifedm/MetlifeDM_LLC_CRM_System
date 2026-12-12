@@ -8,6 +8,12 @@ import pinoHttp from 'pino-http';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
+import {
+  assignRequestId,
+  enforceTrustedOrigin,
+  preventSensitiveCaching,
+  rejectUnsafeInput,
+} from './middleware/security.middleware.js';
 import { authRouter } from './routes/auth.routes.js';
 import { clientRouter } from './routes/client.routes.js';
 import { dashboardRouter } from './routes/dashboard.routes.js';
@@ -45,8 +51,26 @@ export function createApp() {
   app.disable('x-powered-by');
   app.set('trust proxy', env.trustProxy);
 
-  app.use(pinoHttp({ logger }));
-  app.use(helmet());
+  app.use(assignRequestId);
+  app.use(pinoHttp({ logger, genReqId: (request) => request.id }));
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          formAction: ["'none'"],
+        },
+      },
+      strictTransportSecurity: env.isProduction
+        ? { maxAge: 31_536_000, includeSubDomains: true, preload: true }
+        : false,
+      referrerPolicy: { policy: 'no-referrer' },
+      xFrameOptions: { action: 'deny' },
+    }),
+  );
+  app.use(preventSensitiveCaching);
+  app.use(enforceTrustedOrigin);
   app.use(
     cors({
       origin: validateOrigin,
@@ -59,10 +83,11 @@ export function createApp() {
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(cookieParser());
+  app.use(rejectUnsafeInput);
   app.use(
     rateLimit({
-      windowMs: 15 * 60 * 1000,
-      limit: env.isProduction ? 300 : 1_000,
+      windowMs: env.rateLimit.windowMs,
+      limit: env.isProduction ? env.rateLimit.max : Math.max(env.rateLimit.max, 1_000),
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       message: {

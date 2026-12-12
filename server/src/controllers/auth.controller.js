@@ -6,6 +6,8 @@ import {
   login,
   logout,
   logoutAll,
+  requestPasswordReset,
+  resetPassword,
   rotateRefreshToken,
   toPublicUser,
 } from '../services/auth.service.js';
@@ -100,4 +102,23 @@ export const changePasswordController = asyncHandler(async (request, response) =
   const result = await changePassword(request.user._id, request.body, getRequestContext(request));
   clearRefreshCookie(response);
   sendAuthenticated(response, result);
+});
+
+export const forgotPasswordController = asyncHandler(async (request, response) => {
+  await requestPasswordReset(request.body, getRequestContext(request));
+  response.status(202).json({
+    success: true,
+    data: {
+      message: 'If an eligible account exists, password reset instructions will be sent.',
+    },
+  });
+});
+
+export const resetPasswordController = asyncHandler(async (request, response) => {
+  await resetPassword(request.body, getRequestContext(request));
+  clearRefreshCookie(response);
+  response.status(200).json({
+    success: true,
+    data: { message: 'Password reset completed. Sign in with your new password.' },
+  });
 });

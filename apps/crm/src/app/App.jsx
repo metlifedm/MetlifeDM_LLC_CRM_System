@@ -9,6 +9,16 @@ const ChangePasswordPage = lazy(() =>
     default: module.ChangePasswordPage,
   })),
 );
+const ForgotPasswordPage = lazy(() =>
+  import('../features/auth/ForgotPasswordPage.jsx').then((module) => ({
+    default: module.ForgotPasswordPage,
+  })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('../features/auth/ResetPasswordPage.jsx').then((module) => ({
+    default: module.ResetPasswordPage,
+  })),
+);
 const DashboardPage = lazy(() =>
   import('../features/dashboard/DashboardPage.jsx').then((module) => ({
     default: module.DashboardPage,
@@ -129,6 +139,8 @@ export function App() {
       <Suspense fallback={<RouteLoading />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/unauthorized" element={<UnauthorizedPage />} />
           <Route
             element={

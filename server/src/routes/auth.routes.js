@@ -1,21 +1,30 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import { env } from '../config/env.js';
 import {
   bootstrapController,
   changePasswordController,
+  forgotPasswordController,
   loginController,
   logoutAllController,
   logoutController,
   meController,
   refreshController,
+  resetPasswordController,
 } from '../controllers/auth.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
-import { bootstrapSchema, changePasswordSchema, loginSchema } from '../validation/auth.schemas.js';
+import {
+  bootstrapSchema,
+  changePasswordSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  resetPasswordSchema,
+} from '../validation/auth.schemas.js';
 
 const authRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 20,
+  windowMs: env.rateLimit.windowMs,
+  limit: env.rateLimit.authMax,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   skipSuccessfulRequests: true,
@@ -35,10 +44,36 @@ const bootstrapRateLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+const passwordResetRateLimiter = rateLimit({
+  windowMs: env.rateLimit.windowMs,
+  limit: env.rateLimit.passwordResetMax,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'PASSWORD_RESET_RATE_LIMIT_EXCEEDED',
+      message: 'Too many password reset requests. Please try again later.',
+    },
+  },
+});
+
 export const authRouter = Router();
 
 authRouter.post('/bootstrap', bootstrapRateLimiter, validate(bootstrapSchema), bootstrapController);
 authRouter.post('/login', authRateLimiter, validate(loginSchema), loginController);
+authRouter.post(
+  '/forgot-password',
+  passwordResetRateLimiter,
+  validate(forgotPasswordSchema),
+  forgotPasswordController,
+);
+authRouter.post(
+  '/reset-password',
+  passwordResetRateLimiter,
+  validate(resetPasswordSchema),
+  resetPasswordController,
+);
 authRouter.post('/refresh', authRateLimiter, refreshController);
 authRouter.post('/logout', logoutController);
 authRouter.post('/logout-all', authenticate, logoutAllController);

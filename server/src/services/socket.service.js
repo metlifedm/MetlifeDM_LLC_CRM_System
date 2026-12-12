@@ -8,6 +8,10 @@ import { verifyAccessToken } from './token.service.js';
 let io;
 const onlineSockets = new Map();
 
+function isRealtimeOriginAllowed(origin) {
+  return !origin || env.corsOrigins.includes(origin);
+}
+
 export function configureSocketServer(httpServer) {
   io = new Server(httpServer, {
     cors: {
@@ -17,6 +21,8 @@ export function configureSocketServer(httpServer) {
     },
     transports: ['websocket', 'polling'],
     maxHttpBufferSize: 100_000,
+    allowRequest: (request, callback) =>
+      callback(null, isRealtimeOriginAllowed(request.headers.origin)),
   });
 
   io.use(async (socket, next) => {
@@ -112,3 +118,5 @@ export async function closeSocketServer() {
   io = undefined;
   onlineSockets.clear();
 }
+
+export const socketInternals = { isRealtimeOriginAllowed };

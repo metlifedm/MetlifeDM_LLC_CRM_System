@@ -2,7 +2,8 @@
 
 Enterprise CRM and business management platform for MetlifeDM LLC. This npm-workspaces monorepo
 contains the completed platform foundation, identity system, CRM workspace, organization/HR core,
-sales/delivery operations, workforce HR operations, communication, and finance through Phase 8.
+sales/delivery operations, workforce HR operations, communication, finance, and release hardening
+through Phase 9.
 
 ## Completed phases
 
@@ -110,6 +111,21 @@ sales/delivery operations, workforce HR operations, communication, and finance t
 - CSV exports protected against spreadsheet formulas and generated PDF report exports
 - Responsive Finance, Document Vault, and Reports screens for CEO, supervisor, and employee roles
 
+### Phase 9: security, automated testing, and deployment
+
+- Strict production validation for HTTPS, secure cookies, trusted proxy hops, CORS, and secrets
+- Request correlation IDs, sensitive-response cache prevention, hardened Helmet policies, and
+  standardized safe parser/model errors
+- Unsafe-origin, MongoDB operator-key, dotted-key, and prototype-pollution request rejection
+- Configurable global/authentication rate limits, server timeouts, connection reuse, and shutdown
+- API integration tests for security headers, malformed input, authentication boundaries, and errors
+- Explicit tests for task workflow transitions and invoice payment/reversal financial invariants
+- One-time, expiring, hashed password-reset links with Brevo delivery and full session revocation
+- Enforced coverage thresholds for authentication, permissions, resource scopes, and request security
+- GitHub CI quality gates, CodeQL analysis, Dependabot updates, audits, and container build checks
+- Non-root, read-only API and CRM containers with health checks and a same-origin Nginx proxy
+- Versioned GHCR release images plus deployment, rollback, backup, recovery, and incident guidance
+
 No live credentials, production data, or demo accounts are committed.
 
 ## Repository structure
@@ -126,6 +142,9 @@ metlifedm-crm-platform/
 |       |-- models/            # Users, refresh sessions, audit logs
 |       |-- services/          # Identity, tokens, passwords, permissions
 |       `-- validation/        # Zod request contracts
+|-- deploy/                    # Production containers, Nginx, and environment template
+|-- docs/                      # Testing and deployment runbooks
+|-- .github/                   # CI, CodeQL, release, and dependency automation
 |-- eslint.config.js
 `-- package.json               # Workspace scripts and shared tooling
 ```
@@ -140,6 +159,7 @@ to the CRM.
 - npm 10 or newer
 - MongoDB Atlas cluster or a local MongoDB replica set (transactions are used for conversions and
   leave-balance workflows)
+- Docker Engine with Compose v2 for containerized production deployment
 
 ## Setup
 
@@ -220,6 +240,8 @@ second CEO after company accounts exist.
 | ------- | ------------------------------ | ------------------------------------------ |
 | `POST`  | `/api/v1/auth/bootstrap`       | Empty system plus setup key                |
 | `POST`  | `/api/v1/auth/login`           | Public and rate limited                    |
+| `POST`  | `/api/v1/auth/forgot-password` | Generic, rate-limited reset request        |
+| `POST`  | `/api/v1/auth/reset-password`  | Consume one-time token and revoke sessions |
 | `POST`  | `/api/v1/auth/refresh`         | Refresh cookie; rotates on every use       |
 | `POST`  | `/api/v1/auth/logout`          | Revokes current refresh session            |
 | `POST`  | `/api/v1/auth/logout-all`      | Authenticated; invalidates all user tokens |
@@ -327,26 +349,36 @@ second CEO after company accounts exist.
 - Server secrets belong only in `server/.env`; every client-side `VITE_*` value is public.
 - Access tokens are never placed in local/session storage. Refresh tokens are never returned in
   JSON or stored in plaintext in MongoDB.
-- Cloudinary is required only for Document Vault upload/download. Brevo remains optional: without
-  it, all notification features continue in-app and email delivery stays disabled.
+- Cloudinary is required in production for the Document Vault. Brevo is required in production for
+  password recovery; notification email remains opt-in while in-app delivery is always available.
 - In production, use `MONGODB_AUTO_INDEX=false`, `COOKIE_SECURE=true`, the correct `COOKIE_DOMAIN`,
   an explicit `CORS_ORIGINS` allow-list, and the correct reverse-proxy `TRUST_PROXY` value.
-- Email-backed password recovery will be completed with transactional email delivery so reset
-  links are never logged or exposed through development-only shortcuts.
+- Password-reset tokens are single-use, stored only as hashes, expire automatically, and are never
+  returned by the API or written to application logs.
 
 ## Commands
 
-| Command                | Purpose                               |
-| ---------------------- | ------------------------------------- |
-| `npm run dev`          | Run CRM and API together              |
-| `npm run dev:crm`      | Run only the Vite frontend            |
-| `npm run dev:server`   | Run only the API with Node watch mode |
-| `npm run build`        | Create the production frontend bundle |
-| `npm start`            | Run the production API process        |
-| `npm test`             | Run backend identity/security tests   |
-| `npm run lint`         | Run ESLint across all workspaces      |
-| `npm run format:check` | Check Prettier formatting             |
-| `npm run check`        | Lint, format-check, test, and build   |
+| Command                  | Purpose                               |
+| ------------------------ | ------------------------------------- |
+| `npm run dev`            | Run CRM and API together              |
+| `npm run dev:crm`        | Run only the Vite frontend            |
+| `npm run dev:server`     | Run only the API with Node watch mode |
+| `npm run build`          | Create the production frontend bundle |
+| `npm start`              | Run the production API process        |
+| `npm test`               | Run backend identity/security tests   |
+| `npm run test:coverage`  | Enforce critical-module coverage      |
+| `npm run lint`           | Run ESLint across all workspaces      |
+| `npm run format:check`   | Check Prettier formatting             |
+| `npm run check`          | Lint, format-check, test, and build   |
+| `npm run security:audit` | Fail on high-risk dependency issues   |
+
+## Production deployment
+
+The production topology, secret preparation, Docker Compose commands, TLS/reverse-proxy contract,
+GHCR release flow, rollback, backups, monitoring, and recovery process are documented in
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). The automated-test strategy and CI quality gates are in
+[`docs/TESTING.md`](docs/TESTING.md), and private vulnerability reporting is in
+[`SECURITY.md`](SECURITY.md).
 
 ## Implementation roadmap
 
@@ -365,9 +397,11 @@ second CEO after company accounts exist.
    notifications, preferences, and optional Brevo email alerts.
 8. **Finance, documents, and reports (complete):** invoices, external payment records, expenses,
    payroll, private Cloudinary files, live reports, and CSV/PDF exports.
-9. **Administration and analytics expansion:** settings, retention, forecasting, and performance.
-10. **Release hardening:** integration/security tests, performance/accessibility, CI/CD, monitoring,
-    backup/recovery, and deployment documentation.
+9. **Security, automated testing, and deployment (complete):** request hardening, production
+   validation, security integration tests, coverage gates, CI/CodeQL, container releases,
+   monitoring contracts, backup/recovery, and deployment documentation.
+10. **Future administration and analytics expansion:** settings, retention policies, forecasting,
+    performance evaluations, accessibility audits, and advanced operational telemetry.
 
 ## Troubleshooting
 

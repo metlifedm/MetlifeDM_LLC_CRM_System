@@ -369,10 +369,14 @@ const transitionMap = {
   revision: ['in_progress'],
   approved: [],
 };
+
+function canTransitionTask(from, to) {
+  return (transitionMap[from] ?? []).includes(to);
+}
 export async function transitionTask(id, status, note, user, context) {
   const task = await findTask(id, user);
   const project = await Project.findById(task.project);
-  if (!(transitionMap[task.status] ?? []).includes(status))
+  if (!canTransitionTask(task.status, status))
     throw new AppError(`Task cannot move from ${task.status} to ${status}`, {
       statusCode: 409,
       code: 'INVALID_TASK_TRANSITION',
@@ -444,3 +448,5 @@ export async function addTaskTime(id, input, user) {
   await task.save();
   return task.populate(taskPopulate);
 }
+
+export const projectTaskInternals = { canTransitionTask };

@@ -1,0 +1,79 @@
+name: metlifedm-crm
+
+services:
+  api:
+    image: ${API_IMAGE:-metlifedm-crm-api:local}
+    build:
+      context: .
+      dockerfile: deploy/api/Dockerfile
+    env_file:
+      - ${SERVER_ENV_FILE:-server/.env}
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 5000
+      CLIENT_URL: ${CRM_PUBLIC_URL:?Set CRM_PUBLIC_URL to the public HTTPS origin}
+      CORS_ORIGINS: ${CRM_PUBLIC_URL}
+      COOKIE_SECURE: 'true'
+      TRUST_PROXY: "${TRUST_PROXY_HOPS:-2}"
+      MONGODB_AUTO_INDEX: 'false'
+    expose:
+      - '5000'
+    restart: unless-stopped
+    stop_grace_period: 30s
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:5000/api/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - internal
+
+  crm:
+    image: ${CRM_IMAGE:-metlifedm-crm-web:local}
+    build:
+      context: .
+      dockerfile: deploy/crm/Dockerfile
+      args:
+        VITE_APP_NAME: MetlifeDM CRM
+        VITE_API_BASE_URL: /api/v1
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${CRM_HTTP_PORT:-8080}:8080'
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8080/healthz']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge

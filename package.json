@@ -18,11 +18,13 @@
     "dev:server": "npm run dev --workspace @metlifedm/server",
     "build": "npm run build --workspace @metlifedm/crm",
     "test": "npm run test --workspace @metlifedm/server",
+    "test:coverage": "npm run test:coverage --workspace @metlifedm/server",
     "start": "npm run start --workspace @metlifedm/server",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run lint && npm run format:check && npm run test && npm run build"
+    "check": "npm run lint && npm run format:check && npm run test && npm run build",
+    "security:audit": "npm audit --audit-level=high"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

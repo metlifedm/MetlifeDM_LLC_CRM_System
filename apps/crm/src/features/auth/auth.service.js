@@ -40,3 +40,21 @@ export async function logoutAll() {
     setAccessToken(undefined);
   }
 }
+
+export function requestPasswordReset(email) {
+  return apiRequest('/auth/forgot-password', {
+    method: 'POST',
+    body: { email },
+    skipAuth: true,
+    skipRefresh: true,
+  });
+}
+
+export function resetPassword(body) {
+  return apiRequest('/auth/reset-password', {
+    method: 'POST',
+    body,
+    skipAuth: true,
+    skipRefresh: true,
+  });
+}

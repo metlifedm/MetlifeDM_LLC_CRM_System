@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { clearAuthError, loginUser } from './auth.slice.js';
 
 export function LoginPage() {
@@ -62,6 +62,11 @@ export function LoginPage() {
                 onChange={(event) => setCredentials({ ...credentials, email: event.target.value })}
               />
             </label>
+            <div className="text-right">
+              <Link className="text-sm font-bold text-navy hover:underline" to="/forgot-password">
+                Forgot password?
+              </Link>
+            </div>
             <label className="block text-sm font-semibold text-slate-700">
               Password
               <input

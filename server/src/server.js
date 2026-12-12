@@ -17,7 +17,7 @@ async function shutdown(signal, exitCode = 0) {
   const forceExitTimer = setTimeout(() => {
     logger.fatal('Graceful shutdown timed out');
     process.exit(1);
-  }, 10_000);
+  }, env.http.shutdownTimeoutMs);
   forceExitTimer.unref();
 
   try {
@@ -44,12 +44,16 @@ async function startServer() {
     const app = createApp();
     httpServer = createServer(app);
     configureSocketServer(httpServer);
-    httpServer.requestTimeout = 30_000;
-    httpServer.headersTimeout = 31_000;
-    httpServer.keepAliveTimeout = 5_000;
+    httpServer.requestTimeout = env.http.requestTimeoutMs;
+    httpServer.headersTimeout = env.http.headersTimeoutMs;
+    httpServer.keepAliveTimeout = env.http.keepAliveTimeoutMs;
+    httpServer.maxRequestsPerSocket = env.http.maxRequestsPerSocket;
 
-    httpServer.listen(env.port, () => {
-      logger.info({ port: env.port, apiPrefix: env.apiPrefix }, 'API server is listening');
+    httpServer.listen(env.port, env.host, () => {
+      logger.info(
+        { host: env.host, port: env.port, apiPrefix: env.apiPrefix },
+        'API server is listening',
+      );
     });
   } catch (error) {
     logger.fatal({ err: error }, 'API server failed to start');

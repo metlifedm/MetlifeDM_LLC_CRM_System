@@ -86,6 +86,36 @@ function calculateInvoice(input, amountPaid = 0) {
   };
 }
 
+function paymentLedger(total, amountPaid, amount, operation = 'record') {
+  const currentPaid = roundMoney(amountPaid);
+  const paymentAmount = roundMoney(amount);
+  const currentBalance = roundMoney(total - currentPaid);
+  if (operation === 'record' && paymentAmount > currentBalance)
+    throw new AppError('Payment cannot exceed the outstanding balance', {
+      statusCode: 422,
+      code: 'PAYMENT_EXCEEDS_BALANCE',
+    });
+  if (operation === 'void' && paymentAmount > currentPaid)
+    throw new AppError('Payment reversal exceeds the recorded paid amount', {
+      statusCode: 409,
+      code: 'INVALID_PAYMENT_REVERSAL',
+    });
+  const nextPaid = roundMoney(
+    operation === 'void' ? currentPaid - paymentAmount : currentPaid + paymentAmount,
+  );
+  const balance = roundMoney(total - nextPaid);
+  return {
+    amountPaid: nextPaid,
+    balance,
+    status:
+      balance === 0
+        ? INVOICE_STATUSES.PAID
+        : nextPaid > 0
+          ? INVOICE_STATUSES.PARTIALLY_PAID
+          : INVOICE_STATUSES.SENT,
+  };
+}
+
 function page(query, total) {
   return {
     page: query.page,
@@ -301,11 +331,7 @@ export async function recordPayment(invoiceId, input, user, context) {
           statusCode: 409,
           code: 'INVOICE_NOT_PAYABLE',
         });
-      if (input.amount > invoice.balance)
-        throw new AppError('Payment cannot exceed the outstanding balance', {
-          statusCode: 422,
-          code: 'PAYMENT_EXCEEDS_BALANCE',
-        });
+      const nextLedger = paymentLedger(invoice.total, invoice.amountPaid, input.amount, 'record');
       const [created] = await Payment.create(
         [
           {
@@ -322,10 +348,7 @@ export async function recordPayment(invoiceId, input, user, context) {
         { session },
       );
       payment = created;
-      invoice.amountPaid = roundMoney(invoice.amountPaid + input.amount);
-      invoice.balance = roundMoney(invoice.total - invoice.amountPaid);
-      invoice.status =
-        invoice.balance === 0 ? INVOICE_STATUSES.PAID : INVOICE_STATUSES.PARTIALLY_PAID;
+      Object.assign(invoice, nextLedger);
       await invoice.save({ session });
     });
   } finally {
@@ -375,13 +398,18 @@ export async function voidPayment(id, reason, user, context) {
       if (!payment)
         throw new AppError('Payment was not found', { statusCode: 404, code: 'PAYMENT_NOT_FOUND' });
       const invoice = await Invoice.findById(payment.invoice).session(session);
+      if (!invoice)
+        throw new AppError('Payment invoice was not found', {
+          statusCode: 409,
+          code: 'PAYMENT_INVOICE_MISSING',
+        });
       payment.voidedAt = new Date();
       payment.voidedBy = user._id;
       payment.voidReason = reason;
-      invoice.amountPaid = roundMoney(invoice.amountPaid - payment.amount);
-      invoice.balance = roundMoney(invoice.total - invoice.amountPaid);
-      invoice.status =
-        invoice.amountPaid > 0 ? INVOICE_STATUSES.PARTIALLY_PAID : INVOICE_STATUSES.SENT;
+      Object.assign(
+        invoice,
+        paymentLedger(invoice.total, invoice.amountPaid, payment.amount, 'void'),
+      );
       await Promise.all([payment.save({ session }), invoice.save({ session })]);
     });
   } finally {
@@ -655,4 +683,4 @@ export async function updatePayrollStatus(id, status, user, context) {
   return record.populate(payrollPopulate);
 }
 
-export const financeInternals = { calculateInvoice, payrollTotals, roundMoney };
+export const financeInternals = { calculateInvoice, paymentLedger, payrollTotals, roundMoney };

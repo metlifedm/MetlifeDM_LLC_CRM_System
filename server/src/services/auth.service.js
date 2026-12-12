@@ -1,10 +1,14 @@
-import { timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import mongoose from 'mongoose';
 import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
 import { USER_ROLES, USER_STATUSES } from '../constants/auth.constants.js';
 import { RefreshSession } from '../models/refresh-session.model.js';
+import { PasswordResetToken } from '../models/password-reset-token.model.js';
 import { User } from '../models/user.model.js';
 import { AppError } from '../utils/app-error.js';
 import { recordAuditEvent } from './audit.service.js';
+import { sendNotificationEmail } from './email.service.js';
 import { hashPassword, performDummyPasswordCheck, verifyPassword } from './password.service.js';
 import {
   createAccessToken,
@@ -363,4 +367,146 @@ export async function changePassword(userId, input, context) {
   });
 
   return { user: toPublicUser(user), ...tokens };
+}
+
+export async function requestPasswordReset(input, context) {
+  const user = await User.findOne({
+    email: normalizeEmail(input.email),
+    status: USER_STATUSES.ACTIVE,
+    archivedAt: null,
+  });
+  await performDummyPasswordCheck(input.email);
+  if (!user) {
+    await recordAuditEvent({
+      action: 'auth.password_reset.requested',
+      outcome: 'success',
+      ...context,
+    });
+    return;
+  }
+
+  const recentRequest = await PasswordResetToken.exists({
+    user: user._id,
+    createdAt: {
+      $gt: new Date(Date.now() - env.auth.passwordResetCooldownMinutes * 60_000),
+    },
+  });
+  if (recentRequest) {
+    await recordAuditEvent({
+      actor: user._id,
+      action: 'auth.password_reset.requested',
+      targetType: 'User',
+      targetId: user._id,
+      metadata: { throttled: true },
+      ...context,
+    });
+    return;
+  }
+
+  const token = randomBytes(32).toString('hex');
+  const tokenHash = hashToken(token);
+  const expiresAt = new Date(Date.now() + env.auth.passwordResetExpiresMinutes * 60_000);
+  await PasswordResetToken.updateMany(
+    { user: user._id, usedAt: null },
+    { $set: { usedAt: new Date() } },
+  );
+  const resetRecord = await PasswordResetToken.create({
+    user: user._id,
+    tokenHash,
+    expiresAt,
+    requestedFromIp: context.ipAddress,
+  });
+  const resetUrl = new URL('/reset-password', env.clientUrl);
+  resetUrl.hash = new URLSearchParams({ token }).toString();
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'auth.password_reset.requested',
+    targetType: 'User',
+    targetId: user._id,
+    metadata: { deliveryScheduled: true },
+    ...context,
+  });
+  void (async () => {
+    const delivered = await sendNotificationEmail(
+      [{ email: user.email, name: user.fullName }],
+      'Reset your MetlifeDM CRM password',
+      `A password reset was requested for your account. Open this link within ${env.auth.passwordResetExpiresMinutes} minutes:\n\n${resetUrl}\n\nIf you did not request this, you can ignore this message.`,
+    );
+    if (!delivered) await PasswordResetToken.deleteOne({ _id: resetRecord._id });
+    await recordAuditEvent({
+      actor: user._id,
+      action: 'auth.password_reset.delivery',
+      targetType: 'User',
+      targetId: user._id,
+      outcome: delivered ? 'success' : 'failure',
+      metadata: { delivered },
+      ...context,
+    });
+  })().catch((error) => {
+    logger.error({ err: error, userId: user._id }, 'Password reset delivery task failed');
+  });
+}
+
+export async function resetPassword(input, context) {
+  const session = await mongoose.startSession();
+  let user;
+  try {
+    await session.withTransaction(async () => {
+      const resetRecord = await PasswordResetToken.findOneAndUpdate(
+        {
+          tokenHash: hashToken(input.token),
+          usedAt: null,
+          expiresAt: { $gt: new Date() },
+        },
+        { $set: { usedAt: new Date() } },
+        { new: false, session },
+      ).select('+tokenHash');
+      if (!resetRecord)
+        throw new AppError('Password reset link is invalid or expired', {
+          statusCode: 400,
+          code: 'INVALID_PASSWORD_RESET_TOKEN',
+        });
+      user = await User.findOne({
+        _id: resetRecord.user,
+        status: USER_STATUSES.ACTIVE,
+        archivedAt: null,
+      })
+        .select('+passwordHash +authVersion')
+        .session(session);
+      if (!user)
+        throw new AppError('Password reset link is invalid or expired', {
+          statusCode: 400,
+          code: 'INVALID_PASSWORD_RESET_TOKEN',
+        });
+      if (await verifyPassword(input.newPassword, user.passwordHash))
+        throw new AppError('New password must be different from the current password', {
+          statusCode: 400,
+          code: 'PASSWORD_UNCHANGED',
+        });
+      user.passwordHash = await hashPassword(input.newPassword);
+      user.passwordChangedAt = new Date();
+      user.mustChangePassword = false;
+      user.authVersion += 1;
+      await user.save({ session });
+      await RefreshSession.updateMany(
+        { user: user._id, revokedAt: null },
+        { $set: { revokedAt: new Date(), revokeReason: 'password_changed' } },
+        { session },
+      );
+      await PasswordResetToken.updateMany(
+        { user: user._id, usedAt: null },
+        { $set: { usedAt: new Date() } },
+        { session },
+      );
+    });
+  } finally {
+    await session.endSession();
+  }
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'auth.password_reset.completed',
+    targetType: 'User',
+    targetId: user._id,
+    ...context,
+  });
 }

@@ -1,0 +1,64 @@
+name: Publish production images
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify release source
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test:coverage
+      - run: npm run security:audit
+
+  publish:
+    name: Build and publish containers
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: verify
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Build and publish immutable images
+        shell: bash
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            version="${GITHUB_REF_NAME}"
+          else
+            version="manual-${GITHUB_SHA::12}"
+          fi
+          api_image="ghcr.io/${owner}/metlifedm-crm-api"
+          web_image="ghcr.io/${owner}/metlifedm-crm-web"
+          docker build --pull --file deploy/api/Dockerfile --tag "${api_image}:${version}" --tag "${api_image}:${GITHUB_SHA}" .
+          docker build --pull --file deploy/crm/Dockerfile --tag "${web_image}:${version}" --tag "${web_image}:${GITHUB_SHA}" .
+          docker push "${api_image}:${version}"
+          docker push "${api_image}:${GITHUB_SHA}"
+          docker push "${web_image}:${version}"
+          docker push "${web_image}:${GITHUB_SHA}"

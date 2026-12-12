@@ -74,6 +74,24 @@ test('payroll totals reject deductions above gross pay', () => {
   );
 });
 
+test('payment ledger prevents overpayment and reverses only recorded amounts', () => {
+  assert.deepEqual(financeInternals.paymentLedger(1000, 250, 750), {
+    amountPaid: 1000,
+    balance: 0,
+    status: 'paid',
+  });
+  assert.deepEqual(financeInternals.paymentLedger(1000, 1000, 250, 'void'), {
+    amountPaid: 750,
+    balance: 250,
+    status: 'partially_paid',
+  });
+  assert.throws(
+    () => financeInternals.paymentLedger(1000, 250, 751),
+    /exceed the outstanding balance/,
+  );
+  assert.throws(() => financeInternals.paymentLedger(1000, 100, 101, 'void'), /reversal exceeds/);
+});
+
 test('finance access remains company, department, and self scoped by role', () => {
   const department = new mongoose.Types.ObjectId();
   const delegated = new mongoose.Types.ObjectId();
