@@ -13,7 +13,7 @@ ENV VITE_APP_NAME=$VITE_APP_NAME
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN npm run build --workspace @metlifedm/crm
 
-FROM nginx/nginx-unprivileged:1.30.9-alpine3.24-slim AS runtime
+FROM nginx/nginx-unprivileged:1.31.10-alpine3.24-slim AS runtime
 
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/crm/dist /usr/share/nginx/html
