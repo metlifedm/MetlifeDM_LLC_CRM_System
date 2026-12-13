@@ -57,8 +57,15 @@ const LeadsPage = lazy(() =>
 const ClientsPage = lazy(() =>
   import('../features/work/ClientsPage.jsx').then((module) => ({ default: module.ClientsPage })),
 );
-const ProjectsPage = lazy(() =>
-  import('../features/work/ProjectsPage.jsx').then((module) => ({ default: module.ProjectsPage })),
+const ProjectsIndexPage = lazy(() =>
+  import('../features/work/ProjectsIndexPage.jsx').then((module) => ({
+    default: module.ProjectsIndexPage,
+  })),
+);
+const ProjectDetailPage = lazy(() =>
+  import('../features/work/ProjectDetailPage.jsx').then((module) => ({
+    default: module.ProjectDetailPage,
+  })),
 );
 const TasksPage = lazy(() =>
   import('../features/work/TasksPage.jsx').then((module) => ({ default: module.TasksPage })),
@@ -160,7 +167,8 @@ export function App() {
               <Route path="teams" element={<TeamsPage />} />
               <Route path="leads" element={<LeadsPage />} />
               <Route path="clients" element={<ClientsPage />} />
-              <Route path="projects" element={<ProjectsPage />} />
+              <Route path="projects" element={<ProjectsIndexPage />} />
+              <Route path="projects/:projectId" element={<ProjectDetailPage />} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="attendance" element={<AttendancePage />} />
               <Route path="leave" element={<LeavePage />} />

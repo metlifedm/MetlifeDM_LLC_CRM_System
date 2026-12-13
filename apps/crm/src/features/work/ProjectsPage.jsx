@@ -25,7 +25,7 @@ function dateValue(value) {
   return value ? new Date(value).toISOString().slice(0, 10) : '';
 }
 
-function ProjectForm({
+export function ProjectForm({
   initial,
   clients,
   employees,

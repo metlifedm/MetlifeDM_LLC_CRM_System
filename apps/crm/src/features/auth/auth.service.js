@@ -12,8 +12,17 @@ export async function login(credentials) {
 }
 
 export async function restoreSession() {
-  const data = await refreshAccessToken();
-  return data.user;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const data = await refreshAccessToken();
+      return data.user;
+    } catch (error) {
+      const sessionRejected = error?.status === 401 || error?.status === 403;
+      if (sessionRejected || attempt === 2) throw error;
+      await new Promise((resolve) => window.setTimeout(resolve, 500 * 2 ** attempt));
+    }
+  }
+  return undefined;
 }
 
 export async function logout() {

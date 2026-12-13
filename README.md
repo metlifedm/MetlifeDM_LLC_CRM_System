@@ -90,6 +90,7 @@ through Phase 9.
 - Client accounts, contacts, services, contracts, account managers, departments, and lifecycle state
 - Project records with clients, managers, teams, members, budgets, schedules, progress, and milestones
 - Project contribution ledgers where employees and supervisors record completed work, date, duration, category, details, blockers, and next steps; management receives project-wide totals while employees see their own entries
+- Permanent project workspaces at `/projects/:projectId` with Overview, Contribution logs, Tasks, and Project details tabs; contribution alerts link directly to the Logs tab
 - Task boards with assignees, reviewers, priorities, checklists, deadlines, comments, and time entries
 - Enforced task workflow from todo through submission and management approval, rejection, or revision
 - CEO-wide, supervisor-department, and employee-assignment access boundaries across all work records
@@ -637,8 +638,10 @@ second CEO after company accounts exist.
   JSON or stored in plaintext in MongoDB.
 - Cloudinary is required in production for the Document Vault. Brevo is required in production for
   password recovery; notification email remains opt-in while in-app delivery is always available.
-- In production, use `MONGODB_AUTO_INDEX=false`, `COOKIE_SECURE=true`, the correct `COOKIE_DOMAIN`,
-  an explicit `CORS_ORIGINS` allow-list, and the correct reverse-proxy `TRUST_PROXY` value.
+- In production, use `MONGODB_AUTO_INDEX=false`, `COOKIE_SECURE=true`, an explicit `CORS_ORIGINS`
+  allow-list, and the correct reverse-proxy `TRUST_PROXY` value. Keep `COOKIE_DOMAIN` empty when the
+  API uses an `onrender.com` hostname; production refresh cookies are Secure, HttpOnly,
+  `SameSite=None`, and partitioned so CRM/API cross-site deployments can restore sessions safely.
 - Password-reset tokens are single-use, stored only as hashes, expire automatically, and are never
   returned by the API or written to application logs.
 
@@ -665,6 +668,9 @@ GHCR release flow, rollback, backups, monitoring, and recovery process are docum
 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). The automated-test strategy and CI quality gates are in
 [`docs/TESTING.md`](docs/TESTING.md), and private vulnerability reporting is in
 [`SECURITY.md`](SECURITY.md).
+
+For the Render CRM Static Site, add this rule under **Redirects/Rewrites** so direct project links
+and browser refreshes reach React Router: Source `/*`, Destination `/index.html`, Action `Rewrite`.
 
 ## Implementation roadmap
 
@@ -695,6 +701,9 @@ GHCR release flow, rollback, backups, monitoring, and recovery process are docum
 - **MongoDB selection timeout:** verify the Atlas IP list, URI, database user, DNS/network, and URL
   encoding of the password.
 - **CORS rejection:** add the exact browser origin, including scheme and port, to `CORS_ORIGINS`.
+- **Logged out after browser refresh:** redeploy the API with this version, keep `COOKIE_SECURE=true`
+  and `COOKIE_DOMAIN` empty on the Render API, and set `VITE_API_BASE_URL` to the complete HTTPS API
+  base URL. Clear the old cookie once, sign in again, and confirm `/auth/refresh` returns `200`.
 - **Invalid environment configuration:** startup lists invalid variable names without printing their
   secret values.
 - **Repeated login failures:** the account lock expires after `LOGIN_LOCK_MINUTES`; do not bypass it

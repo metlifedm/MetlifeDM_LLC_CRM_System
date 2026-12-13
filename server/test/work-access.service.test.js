@@ -4,7 +4,10 @@ import mongoose from 'mongoose';
 import { PERMISSIONS, USER_ROLES } from '../src/constants/auth.constants.js';
 import { hasPermission } from '../src/services/permission.service.js';
 import { projectTaskInternals } from '../src/services/project-task.service.js';
-import { contributionScope } from '../src/services/project-contribution.service.js';
+import {
+  contributionScope,
+  projectContributionInternals,
+} from '../src/services/project-contribution.service.js';
 import {
   createProjectContributionSchema,
   updateClientSchema,
@@ -95,6 +98,7 @@ test('management can review project-wide contributions while entries have strict
 
   assert.deepEqual(contributionScope(supervisor), {});
   assert.deepEqual(contributionScope(ceo), {});
+  assert.equal(projectContributionInternals.durationLabel(90), '1h 30m');
   const valid = createProjectContributionSchema.safeParse({
     params: { projectId: id },
     body: {

@@ -82,15 +82,20 @@ async function request(path, options = {}, allowRefresh = true, responseType = '
 
 export async function refreshAccessToken() {
   if (!refreshPromise) {
-    refreshPromise = request(
-      '/auth/refresh',
-      { method: 'POST', skipAuth: true, skipRefresh: true },
-      false,
-    )
-      .then((data) => {
-        setAccessToken(data.accessToken);
-        return data;
-      })
+    const rotate = () =>
+      request('/auth/refresh', { method: 'POST', skipAuth: true, skipRefresh: true }, false).then(
+        (data) => {
+          setAccessToken(data.accessToken);
+          return data;
+        },
+      );
+    const coordinatedRotate = () => {
+      if (globalThis.navigator?.locks?.request) {
+        return globalThis.navigator.locks.request('metlifedm-refresh-session', rotate);
+      }
+      return rotate();
+    };
+    refreshPromise = coordinatedRotate()
       .catch((error) => {
         setAccessToken(undefined);
         throw error;

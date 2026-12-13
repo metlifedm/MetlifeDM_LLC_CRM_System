@@ -15,14 +15,28 @@ import { AppError } from '../utils/app-error.js';
 import { asyncHandler } from '../utils/async-handler.js';
 import { getRequestContext } from '../utils/request-context.js';
 
-function baseCookieOptions() {
+export function buildRefreshCookieOptions(configuration) {
+  const crossSiteProductionCookie = configuration.isProduction;
   return {
     httpOnly: true,
-    secure: env.cookie.secure,
-    sameSite: env.cookie.sameSite,
-    path: `${env.apiPrefix}/auth`,
-    ...(env.cookie.domain && { domain: env.cookie.domain }),
+    secure: configuration.cookie.secure,
+    // The production CRM and API may use different Render/custom domains.
+    // Origin validation and CORS protect state-changing requests; SameSite=None
+    // keeps the HttpOnly refresh session available across those HTTPS origins.
+    sameSite: crossSiteProductionCookie ? 'none' : configuration.cookie.sameSite,
+    path: `${configuration.apiPrefix}/auth`,
+    // Production sessions stay host-only. This avoids browsers rejecting a
+    // metlifedm.com Domain attribute when the API is hosted on onrender.com.
+    ...(!crossSiteProductionCookie &&
+      configuration.cookie.domain && {
+        domain: configuration.cookie.domain,
+      }),
+    ...(crossSiteProductionCookie && { partitioned: true }),
   };
+}
+
+function baseCookieOptions() {
+  return buildRefreshCookieOptions(env);
 }
 
 function setRefreshCookie(response, token, expiresAt) {

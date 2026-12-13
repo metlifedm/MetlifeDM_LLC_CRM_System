@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseEnvironment } from '../src/config/env.js';
+import { buildRefreshCookieOptions } from '../src/controllers/auth.controller.js';
 
 const secureProductionEnvironment = {
   ...process.env,
@@ -30,6 +31,20 @@ test('secure production environment passes fail-fast validation', () => {
   const result = parseProduction();
   assert.equal(result.NODE_ENV, 'production');
   assert.equal(result.COOKIE_SECURE, true);
+});
+
+test('production refresh cookies survive cross-site Render hosting without exposing the token', () => {
+  const options = buildRefreshCookieOptions({
+    isProduction: true,
+    apiPrefix: '/api/v1',
+    cookie: { secure: true, sameSite: 'lax', domain: '.metlifedm.com' },
+  });
+  assert.equal(options.httpOnly, true);
+  assert.equal(options.secure, true);
+  assert.equal(options.sameSite, 'none');
+  assert.equal(options.partitioned, true);
+  assert.equal(options.domain, undefined);
+  assert.equal(options.path, '/api/v1/auth');
 });
 
 test('production environment rejects insecure transport and proxy settings', () => {

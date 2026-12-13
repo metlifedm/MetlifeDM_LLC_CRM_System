@@ -1,8 +1,11 @@
 import mongoose from 'mongoose';
-import { USER_ROLES } from '../constants/auth.constants.js';
+import { USER_ROLES, USER_STATUSES } from '../constants/auth.constants.js';
+import { NOTIFICATION_TYPES } from '../constants/communication.constants.js';
 import { ProjectContribution } from '../models/project-contribution.model.js';
+import { User } from '../models/user.model.js';
 import { AppError } from '../utils/app-error.js';
 import { recordAuditEvent } from './audit.service.js';
+import { createNotifications } from './notification.service.js';
 import { getProject } from './project-task.service.js';
 
 const contributionPopulate = {
@@ -21,6 +24,42 @@ function pagination(query, total) {
     total,
     pages: Math.max(1, Math.ceil(total / query.limit)),
   };
+}
+
+function referenceId(value) {
+  return value?._id ?? value;
+}
+
+async function contributionReviewers(project, actorId) {
+  const manager = referenceId(project.manager);
+  const department = referenceId(project.department);
+  const team = referenceId(project.team);
+  const managementScope = [{ role: USER_ROLES.CEO }];
+  if (manager) managementScope.push({ _id: manager, role: USER_ROLES.SUPERVISOR });
+  if (department) {
+    managementScope.push(
+      { role: USER_ROLES.SUPERVISOR, department },
+      { role: USER_ROLES.SUPERVISOR, authorizedDepartments: department },
+    );
+  }
+  if (team) {
+    managementScope.push(
+      { role: USER_ROLES.SUPERVISOR, primaryTeam: team },
+      { role: USER_ROLES.SUPERVISOR, teams: team },
+    );
+  }
+  const recipients = await User.find({
+    archivedAt: null,
+    status: USER_STATUSES.ACTIVE,
+    $or: managementScope,
+  }).distinct('_id');
+  return recipients.filter((recipient) => recipient.toString() !== actorId.toString());
+}
+
+function durationLabel(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return `${hours ? `${hours}h` : ''}${hours && remainder ? ' ' : ''}${remainder ? `${remainder}m` : ''}`;
 }
 
 export async function listProjectContributions(projectId, query, user) {
@@ -66,7 +105,7 @@ export async function listProjectContributions(projectId, query, user) {
 }
 
 export async function createProjectContribution(projectId, input, user, context) {
-  await getProject(projectId, user);
+  const project = await getProject(projectId, user);
   if (![USER_ROLES.EMPLOYEE, USER_ROLES.SUPERVISOR].includes(user.role))
     throw new AppError('Only employees and supervisors can log project contributions', {
       statusCode: 403,
@@ -94,5 +133,20 @@ export async function createProjectContribution(projectId, input, user, context)
     metadata: { project: projectId, workDate: input.workDate, minutes: input.minutes },
     ...context,
   });
+  const recipients = await contributionReviewers(project, user._id);
+  if (recipients.length) {
+    const contributorName = user.fullName || `${user.firstName} ${user.lastName}`.trim();
+    await createNotifications({
+      recipients,
+      type: NOTIFICATION_TYPES.PROJECT,
+      title: `${contributorName} logged project work`,
+      body: `${input.summary} · ${durationLabel(input.minutes)} on ${project.name}`,
+      link: `/projects/${project._id}?tab=logs`,
+      entityType: 'ProjectContribution',
+      entityId: contribution._id,
+    });
+  }
   return contribution.populate(contributionPopulate);
 }
+
+export const projectContributionInternals = { contributionReviewers, durationLabel };

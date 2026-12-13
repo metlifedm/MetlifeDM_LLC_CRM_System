@@ -162,6 +162,7 @@ export function getNavigationForRole(role) {
 
 export function getRouteLabel(pathname) {
   if (pathname === '/change-password') return 'Change password';
+  if (pathname.startsWith('/projects/')) return 'Project workspace';
   return navigationItems.find((item) => item.path === pathname)?.label ?? 'Dashboard';
 }
 

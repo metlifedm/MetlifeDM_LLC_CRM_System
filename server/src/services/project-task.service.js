@@ -149,7 +149,7 @@ export async function createProject(input, user, context) {
       type: NOTIFICATION_TYPES.PROJECT,
       title: `New project: ${project.name}`,
       body: `${project.projectNumber} has been assigned to you.`,
-      link: '/projects',
+      link: `/projects/${project._id}`,
       entityType: 'Project',
       entityId: project._id,
     });
@@ -206,7 +206,7 @@ export async function updateProject(id, input, user, context) {
       type: NOTIFICATION_TYPES.PROJECT,
       title: `Project updated: ${project.name}`,
       body: `Updated fields: ${Object.keys(input).join(', ')}`,
-      link: '/projects',
+      link: `/projects/${project._id}`,
       entityType: 'Project',
       entityId: project._id,
     });
