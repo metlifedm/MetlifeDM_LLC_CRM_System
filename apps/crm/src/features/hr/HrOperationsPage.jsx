@@ -92,7 +92,10 @@ function ScheduleForm({ departments, onSubmit, busy }) {
             />
           </Field>
         </div>
-        <Field label="Break minutes">
+        <Field
+          label="Interval allowance (minutes)"
+          hint="Employees may split this allowance across multiple measured intervals."
+        >
           <input
             className={inputClass}
             type="number"
@@ -445,7 +448,7 @@ export function HrOperationsPage() {
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
                       {schedule.graceMinutes}m grace · {schedule.fullDayMinutes}m full day ·{' '}
-                      {schedule.breakMinutes}m break
+                      {schedule.breakMinutes}m interval allowance
                     </p>
                     {isCeo && (
                       <button

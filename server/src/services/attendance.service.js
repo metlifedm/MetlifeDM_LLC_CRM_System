@@ -62,17 +62,101 @@ function clockMinutes(value) {
   return hours * 60 + minutes;
 }
 
-export function calculateWorkDuration(checkInAt, checkOutAt, schedule) {
-  const workedMinutes = Math.max(
-    0,
-    Math.floor((checkOutAt.getTime() - checkInAt.getTime()) / 60_000) -
-      (schedule.breakMinutes ?? 0),
-  );
+export function calculateWorkDuration(checkInAt, checkOutAt, schedule, intervalSeconds = 0) {
+  const grossSeconds = Math.max(0, Math.floor((checkOutAt.getTime() - checkInAt.getTime()) / 1000));
+  const workedMinutes = Math.max(0, Math.floor((grossSeconds - intervalSeconds) / 60));
   return {
     workedMinutes,
     regularMinutes: Math.min(workedMinutes, schedule.fullDayMinutes),
     overtimeMinutes: Math.max(0, workedMinutes - schedule.fullDayMinutes),
   };
+}
+
+function openInterval(attendance) {
+  return attendance.intervals?.find((interval) => interval.startedAt && !interval.endedAt);
+}
+
+function intervalAllowanceSeconds(schedule) {
+  return Math.max(0, (schedule.breakMinutes ?? 0) * 60);
+}
+
+function closeOpenInterval(attendance, schedule, endedAt) {
+  const interval = openInterval(attendance);
+  if (!interval) return 0;
+  const remaining = Math.max(
+    0,
+    intervalAllowanceSeconds(schedule) - (attendance.intervalSeconds ?? 0),
+  );
+  const elapsed = Math.max(
+    0,
+    Math.floor((endedAt.getTime() - interval.startedAt.getTime()) / 1000),
+  );
+  const recorded = Math.min(elapsed, remaining);
+  interval.endedAt = new Date(interval.startedAt.getTime() + recorded * 1000);
+  interval.durationSeconds = recorded;
+  attendance.intervalSeconds = (attendance.intervalSeconds ?? 0) + recorded;
+  return recorded;
+}
+
+function completedAttendanceStatus(attendance, schedule) {
+  if (attendance.workedMinutes < schedule.halfDayMinutes) return ATTENDANCE_STATUSES.HALF_DAY;
+  return localMinutes(attendance.checkInAt, schedule.timezone) >
+    clockMinutes(schedule.startTime) + schedule.graceMinutes
+    ? ATTENDANCE_STATUSES.LATE
+    : ATTENDANCE_STATUSES.PRESENT;
+}
+
+let legacyCalculationPromise;
+async function ensureCurrentAttendanceCalculations() {
+  if (!legacyCalculationPromise) {
+    legacyCalculationPromise = (async () => {
+      const legacyRecords = await Attendance.find({
+        calculationVersion: { $exists: false },
+        checkInAt: { $exists: true },
+        checkOutAt: { $exists: true },
+      })
+        .select('_id schedule source checkInAt checkOutAt')
+        .lean();
+      if (!legacyRecords.length) return;
+      const scheduleIds = [
+        ...new Set(legacyRecords.map((record) => record.schedule?.toString()).filter(Boolean)),
+      ];
+      const schedules = await WorkSchedule.find({ _id: { $in: scheduleIds } }).lean();
+      const scheduleById = new Map(
+        schedules.map((schedule) => [schedule._id.toString(), schedule]),
+      );
+      const operations = legacyRecords.flatMap((record) => {
+        const schedule = scheduleById.get(record.schedule?.toString());
+        if (!schedule) return [];
+        const duration = calculateWorkDuration(record.checkInAt, record.checkOutAt, schedule, 0);
+        const status =
+          record.source === ATTENDANCE_SOURCES.SELF_SERVICE
+            ? completedAttendanceStatus({ ...record, ...duration }, schedule)
+            : undefined;
+        return [
+          {
+            updateOne: {
+              filter: { _id: record._id, calculationVersion: { $exists: false } },
+              update: {
+                $set: {
+                  ...duration,
+                  ...(status && { status }),
+                  intervalSeconds: 0,
+                  intervals: [],
+                  calculationVersion: 2,
+                },
+              },
+            },
+          },
+        ];
+      });
+      if (operations.length) await Attendance.bulkWrite(operations, { ordered: false });
+    })().catch((error) => {
+      legacyCalculationPromise = undefined;
+      throw error;
+    });
+  }
+  return legacyCalculationPromise;
 }
 
 export async function listAvailableSchedules(employee) {
@@ -144,6 +228,7 @@ async function activeEmployee(id) {
 }
 
 export async function listAttendance(query, user) {
+  await ensureCurrentAttendanceCalculations();
   const filters = [workforceScope(user)];
   if (query.employee) filters.push({ employee: query.employee });
   if (query.department) filters.push({ department: query.department });
@@ -169,6 +254,7 @@ export async function listAttendance(query, user) {
 }
 
 export async function getAttendanceSummary(query, user) {
+  await ensureCurrentAttendanceCalculations();
   const month = query.month ?? new Date().toISOString().slice(0, 7);
   const filters = [workforceScope(user), { workDate: { $regex: `^${month}` } }];
   if (query.employee) filters.push({ employee: query.employee });
@@ -234,6 +320,7 @@ function publicToday({ attendance, schedule, schedules, configurationRequired = 
 }
 
 export async function getTodayAttendance(user, scheduleId) {
+  await ensureCurrentAttendanceCalculations();
   const employee = await activeEmployee(user._id);
   const schedules = await listAvailableSchedules(employee);
   if (!schedules.length) return publicToday({ schedules, configurationRequired: true });
@@ -351,10 +438,14 @@ export async function checkOut(user, note, context) {
   const schedule =
     (attendance.schedule && (await WorkSchedule.findById(attendance.schedule).lean())) ??
     (await resolveSchedule(await activeEmployee(user._id)));
+  closeOpenInterval(attendance, schedule, now);
   attendance.checkOutAt = now;
-  Object.assign(attendance, calculateWorkDuration(attendance.checkInAt, now, schedule));
-  if (attendance.workedMinutes < schedule.halfDayMinutes)
-    attendance.status = ATTENDANCE_STATUSES.HALF_DAY;
+  Object.assign(
+    attendance,
+    calculateWorkDuration(attendance.checkInAt, now, schedule, attendance.intervalSeconds),
+  );
+  attendance.status = completedAttendanceStatus(attendance, schedule);
+  attendance.calculationVersion = 2;
   if (note) attendance.note = note;
   await attendance.save();
   await recordAuditEvent({
@@ -367,6 +458,92 @@ export async function checkOut(user, note, context) {
       regularMinutes: attendance.regularMinutes,
       overtimeMinutes: attendance.overtimeMinutes,
     },
+    ...context,
+  });
+  return attendance.populate(attendancePopulate);
+}
+
+export async function startInterval(user, context) {
+  if (!hasPermission(user, PERMISSIONS.ATTENDANCE_CHECK_SELF))
+    throw new AppError('You cannot start an interval', {
+      statusCode: 403,
+      code: 'PERMISSION_DENIED',
+    });
+  const attendance = await Attendance.findOne({
+    employee: user._id,
+    checkInAt: { $exists: true },
+    checkOutAt: { $exists: false },
+  }).sort({ checkInAt: -1 });
+  if (!attendance)
+    throw new AppError('Check in before starting an interval', {
+      statusCode: 409,
+      code: 'CHECK_IN_REQUIRED',
+    });
+  if (openInterval(attendance))
+    throw new AppError('An interval is already running', {
+      statusCode: 409,
+      code: 'INTERVAL_ALREADY_RUNNING',
+    });
+  const schedule = await WorkSchedule.findById(attendance.schedule).lean();
+  if (!schedule || intervalAllowanceSeconds(schedule) === 0)
+    throw new AppError('This schedule does not include an interval allowance', {
+      statusCode: 409,
+      code: 'INTERVAL_NOT_AVAILABLE',
+    });
+  if ((attendance.intervalSeconds ?? 0) >= intervalAllowanceSeconds(schedule))
+    throw new AppError('Your interval allowance has been fully used', {
+      statusCode: 409,
+      code: 'INTERVAL_ALLOWANCE_EXHAUSTED',
+    });
+  const now = new Date();
+  attendance.intervals.push({ startedAt: now });
+  await attendance.save();
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'attendance.interval.started',
+    targetType: 'Attendance',
+    targetId: attendance._id,
+    ...context,
+  });
+  return attendance.populate(attendancePopulate);
+}
+
+export async function endInterval(user, context) {
+  if (!hasPermission(user, PERMISSIONS.ATTENDANCE_CHECK_SELF))
+    throw new AppError('You cannot end an interval', {
+      statusCode: 403,
+      code: 'PERMISSION_DENIED',
+    });
+  const attendance = await Attendance.findOne({
+    employee: user._id,
+    checkInAt: { $exists: true },
+    checkOutAt: { $exists: false },
+  }).sort({ checkInAt: -1 });
+  if (!attendance)
+    throw new AppError('No open attendance shift was found', {
+      statusCode: 409,
+      code: 'CHECK_IN_REQUIRED',
+    });
+  if (!openInterval(attendance))
+    throw new AppError('No interval is currently running', {
+      statusCode: 409,
+      code: 'INTERVAL_NOT_RUNNING',
+    });
+  const schedule = await WorkSchedule.findById(attendance.schedule).lean();
+  if (!schedule)
+    throw new AppError('The attendance schedule is unavailable', {
+      statusCode: 409,
+      code: 'WORK_SCHEDULE_MISSING',
+    });
+  const now = new Date();
+  const recordedSeconds = closeOpenInterval(attendance, schedule, now);
+  await attendance.save();
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'attendance.interval.ended',
+    targetType: 'Attendance',
+    targetId: attendance._id,
+    metadata: { recordedSeconds, totalIntervalSeconds: attendance.intervalSeconds },
     ...context,
   });
   return attendance.populate(attendancePopulate);
@@ -403,11 +580,14 @@ export async function adjustAttendance(id, input, user, context) {
     const schedule = attendance.schedule ? await WorkSchedule.findById(attendance.schedule) : null;
     Object.assign(
       attendance,
-      calculateWorkDuration(attendance.checkInAt, attendance.checkOutAt, {
-        breakMinutes: schedule?.breakMinutes ?? 0,
-        fullDayMinutes: schedule?.fullDayMinutes ?? 2880,
-      }),
+      calculateWorkDuration(
+        attendance.checkInAt,
+        attendance.checkOutAt,
+        { fullDayMinutes: schedule?.fullDayMinutes ?? 2880 },
+        attendance.intervalSeconds ?? 0,
+      ),
     );
+    attendance.calculationVersion = 2;
   }
   await attendance.save();
   await recordAuditEvent({

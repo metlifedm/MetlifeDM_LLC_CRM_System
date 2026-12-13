@@ -3,10 +3,12 @@ import {
   checkIn,
   checkOut,
   createSchedule,
+  endInterval,
   getAttendanceSummary,
   getTodayAttendance,
   listAttendance,
   listSchedules,
+  startInterval,
   updateSchedule,
 } from '../services/attendance.service.js';
 import {
@@ -41,6 +43,14 @@ export const checkInController = asyncHandler(async (request, response) => {
 });
 export const checkOutController = asyncHandler(async (request, response) => {
   const attendance = await checkOut(request.user, request.body.note, getRequestContext(request));
+  response.status(200).json({ success: true, data: { attendance } });
+});
+export const startIntervalController = asyncHandler(async (request, response) => {
+  const attendance = await startInterval(request.user, getRequestContext(request));
+  response.status(200).json({ success: true, data: { attendance } });
+});
+export const endIntervalController = asyncHandler(async (request, response) => {
+  const attendance = await endInterval(request.user, getRequestContext(request));
   response.status(200).json({ success: true, data: { attendance } });
 });
 export const adjustAttendanceController = asyncHandler(async (request, response) => {

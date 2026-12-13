@@ -5,8 +5,10 @@ import {
   checkInController,
   checkOutController,
   createScheduleController,
+  endIntervalController,
   listAttendanceController,
   listSchedulesController,
+  startIntervalController,
   todayAttendanceController,
   updateScheduleController,
 } from '../controllers/hr.controller.js';
@@ -30,6 +32,8 @@ attendanceRouter.get('/summary', validate(attendanceSummarySchema), attendanceSu
 attendanceRouter.get('/today', validate(attendanceTodaySchema), todayAttendanceController);
 attendanceRouter.post('/check-in', validate(attendanceCheckInSchema), checkInController);
 attendanceRouter.post('/check-out', validate(attendanceNoteSchema), checkOutController);
+attendanceRouter.post('/interval/start', startIntervalController);
+attendanceRouter.post('/interval/end', endIntervalController);
 attendanceRouter.patch(
   '/:attendanceId',
   validate(adjustAttendanceSchema),

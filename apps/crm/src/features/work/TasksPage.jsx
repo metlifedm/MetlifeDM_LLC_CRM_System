@@ -84,7 +84,10 @@ function TaskForm({ initial, projects, reviewers, onSubmit, busy }) {
             ))}
           </select>
         </Field>
-        <Field label="Assignee">
+        <Field
+          label="Employee assignee"
+          hint="CEO assignments automatically include the project's supervisor for oversight."
+        >
           <select
             className={`${inputClass} min-h-28`}
             required

@@ -3,6 +3,15 @@ import { ATTENDANCE_SOURCES, ATTENDANCE_STATUSES } from '../constants/hr.constan
 
 const { Schema } = mongoose;
 
+const intervalSchema = new Schema(
+  {
+    startedAt: { type: Date, required: true },
+    endedAt: { type: Date },
+    durationSeconds: { type: Number, min: 0, max: 86_400, default: 0 },
+  },
+  { _id: true },
+);
+
 const attendanceSchema = new Schema(
   {
     employee: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -11,6 +20,8 @@ const attendanceSchema = new Schema(
     workDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/, index: true },
     checkInAt: { type: Date },
     checkOutAt: { type: Date },
+    intervals: { type: [intervalSchema], default: [] },
+    intervalSeconds: { type: Number, min: 0, max: 86_400, default: 0 },
     workedMinutes: { type: Number, min: 0, max: 2880, default: 0 },
     regularMinutes: { type: Number, min: 0, max: 2880, default: 0 },
     overtimeMinutes: { type: Number, min: 0, max: 2880, default: 0, index: true },
@@ -29,6 +40,7 @@ const attendanceSchema = new Schema(
     note: { type: String, trim: true, maxlength: 1000 },
     adjustmentReason: { type: String, trim: true, maxlength: 1000 },
     adjustedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    calculationVersion: { type: Number, min: 1, default: 2 },
   },
   { timestamps: true, optimisticConcurrency: true },
 );

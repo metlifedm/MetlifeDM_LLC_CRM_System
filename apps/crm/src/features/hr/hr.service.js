@@ -15,6 +15,8 @@ export const attendanceApi = {
   checkIn: (schedule, note) =>
     apiRequest('/attendance/check-in', { method: 'POST', body: { schedule, note } }),
   checkOut: (note) => apiRequest('/attendance/check-out', { method: 'POST', body: { note } }),
+  startInterval: () => apiRequest('/attendance/interval/start', { method: 'POST' }),
+  endInterval: () => apiRequest('/attendance/interval/end', { method: 'POST' }),
   adjust: (id, body) => apiRequest(`/attendance/${id}`, { method: 'PATCH', body }),
   schedules: () => apiRequest('/attendance/settings/schedules'),
   createSchedule: (body) => apiRequest('/attendance/settings/schedules', { method: 'POST', body }),

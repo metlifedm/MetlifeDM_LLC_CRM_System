@@ -2,12 +2,15 @@ import {
   AlertTriangle,
   CalendarCheck2,
   Clock3,
+  Coffee,
   LogIn,
   LogOut,
   Pencil,
+  Play,
   Settings2,
+  Square,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Field, inputClass, Modal } from '../../components/Modal.jsx';
 import {
@@ -26,8 +29,48 @@ function formatDateTime(value) {
       )
     : '—';
 }
+function formatTime(value) {
+  return value
+    ? new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(new Date(value))
+    : '…';
+}
 function duration(minutes = 0) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+function clockDuration(seconds = 0) {
+  const safeSeconds = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  const remainder = safeSeconds % 60;
+  return `${hours}h ${String(minutes).padStart(2, '0')}m ${String(remainder).padStart(2, '0')}s`;
+}
+function activeInterval(attendance) {
+  return attendance?.intervals?.find((interval) => interval.startedAt && !interval.endedAt);
+}
+function liveShift(attendance, schedule, now) {
+  if (!attendance?.checkInAt)
+    return { workedSeconds: 0, intervalSeconds: 0, allowanceSeconds: 0, onInterval: false };
+  const allowanceSeconds = Math.max(0, (schedule?.breakMinutes ?? 0) * 60);
+  const recordedSeconds = attendance.intervalSeconds ?? 0;
+  const runningInterval = activeInterval(attendance);
+  const runningSeconds = runningInterval
+    ? Math.min(
+        Math.max(0, Math.floor((now - new Date(runningInterval.startedAt).getTime()) / 1000)),
+        Math.max(0, allowanceSeconds - recordedSeconds),
+      )
+    : 0;
+  const intervalSeconds = recordedSeconds + runningSeconds;
+  const end = attendance.checkOutAt ? new Date(attendance.checkOutAt).getTime() : now;
+  const grossSeconds = Math.max(
+    0,
+    Math.floor((end - new Date(attendance.checkInAt).getTime()) / 1000),
+  );
+  return {
+    workedSeconds: Math.max(0, grossSeconds - intervalSeconds),
+    intervalSeconds,
+    allowanceSeconds,
+    onInterval: Boolean(runningInterval),
+  };
 }
 function localInput(value) {
   if (!value) return '';
@@ -180,7 +223,7 @@ function QuickScheduleForm({ onSubmit, busy }) {
             onChange={(event) => setForm({ ...form, endTime: event.target.value })}
           />
         </Field>
-        <Field label="Unpaid break (minutes)">
+        <Field label="Interval allowance (minutes)">
           <input
             className={inputClass}
             min="0"
@@ -283,6 +326,8 @@ export function AttendancePage() {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
   const [scheduleSetupOpen, setScheduleSetupOpen] = useState(false);
+  const [clockNow, setClockNow] = useState(0);
+  const autoEndingInterval = useRef(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -309,6 +354,16 @@ export function AttendancePage() {
     const timer = setTimeout(load, 0);
     return () => clearTimeout(timer);
   }, [load]);
+  const openShift = today?.attendance?.checkInAt && !today.attendance.checkOutAt;
+  useEffect(() => {
+    if (!openShift) return undefined;
+    const initialTick = window.setTimeout(() => setClockNow(Date.now()), 0);
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
+    return () => {
+      window.clearTimeout(initialTick);
+      window.clearInterval(timer);
+    };
+  }, [openShift]);
 
   async function attendanceAction(action) {
     setBusy(true);
@@ -340,6 +395,25 @@ export function AttendancePage() {
     }
   }
 
+  const live = liveShift(today?.attendance, today?.schedule, clockNow);
+  useEffect(() => {
+    if (
+      !live.onInterval ||
+      live.allowanceSeconds === 0 ||
+      live.intervalSeconds < live.allowanceSeconds ||
+      autoEndingInterval.current
+    )
+      return;
+    autoEndingInterval.current = true;
+    attendanceApi
+      .endInterval()
+      .then(load)
+      .catch((requestError) => setError(requestError.message))
+      .finally(() => {
+        autoEndingInterval.current = false;
+      });
+  }, [live.allowanceSeconds, live.intervalSeconds, live.onInterval, load]);
+
   const stats = [
     ['Present', summary.present ?? 0],
     ['Late', summary.late ?? 0],
@@ -348,6 +422,7 @@ export function AttendancePage() {
     ['Overtime hours', Math.round(((summary.overtimeMinutes ?? 0) / 60) * 10) / 10],
   ];
   let shiftAction;
+  let intervalAction = null;
   if (today?.configurationRequired) {
     shiftAction =
       user.role === 'ceo' ? (
@@ -376,6 +451,26 @@ export function AttendancePage() {
         {today.attendance.checkOutAt ? 'Shift completed' : 'Check out'}
       </button>
     );
+    if (!today.attendance.checkOutAt && live.allowanceSeconds > 0) {
+      const allowanceUsed = live.intervalSeconds >= live.allowanceSeconds;
+      intervalAction = live.onInterval ? (
+        <button
+          className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+          disabled={busy}
+          onClick={() => attendanceAction(() => attendanceApi.endInterval())}
+        >
+          <Square className="size-4" /> End interval
+        </button>
+      ) : (
+        <button
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-navy disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+          disabled={busy || allowanceUsed}
+          onClick={() => attendanceAction(() => attendanceApi.startInterval())}
+        >
+          <Play className="size-4" /> {allowanceUsed ? 'Interval used' : 'Start interval'}
+        </button>
+      );
+    }
   } else if (today?.selectionRequired) {
     shiftAction = (
       <button
@@ -423,6 +518,7 @@ export function AttendancePage() {
                 <Settings2 className="size-4" /> Add schedule
               </button>
             )}
+            {intervalAction}
             {shiftAction}
           </div>
         }
@@ -440,7 +536,7 @@ export function AttendancePage() {
               </h2>
               <p className="mt-1 text-sm leading-6 text-amber-800 dark:text-amber-200/80">
                 Check-in is paused until an active company or department schedule defines working
-                days, hours, breaks, and timezone.
+                days, hours, interval allowance, and timezone.
               </p>
             </div>
           </div>
@@ -517,6 +613,64 @@ export function AttendancePage() {
           </div>
         </section>
       )}
+      {today?.attendance?.checkInAt && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="grid gap-5 md:grid-cols-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Live working time
+              </p>
+              <p className="mt-2 text-2xl font-black text-navy dark:text-white">
+                {clockDuration(live.workedSeconds)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">Interval time is deducted as it occurs.</p>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Interval used
+              </p>
+              <p className="mt-2 text-2xl font-black text-navy dark:text-white">
+                {clockDuration(live.intervalSeconds)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Allowance: {clockDuration(live.allowanceSeconds)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Sessions: {today.attendance.intervals?.length ?? 0}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Status</p>
+              <p
+                className={`mt-2 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-black ${
+                  live.onInterval
+                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                    : today.attendance.checkOutAt
+                      ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                      : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                }`}
+              >
+                {live.onInterval ? <Coffee className="size-4" /> : <Clock3 className="size-4" />}
+                {live.onInterval
+                  ? 'Interval running'
+                  : today.attendance.checkOutAt
+                    ? 'Shift completed'
+                    : 'Working'}
+              </p>
+              {live.allowanceSeconds > 0 && (
+                <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-amber-500 transition-[width]"
+                    style={{
+                      width: `${Math.min(100, (live.intervalSeconds / live.allowanceSeconds) * 100)}%`,
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
       <div className="flex items-center gap-3">
         <CalendarCheck2 className="size-5 text-gold-dark" />
         <input
@@ -537,6 +691,7 @@ export function AttendancePage() {
                 <th className="px-5 py-4">Date</th>
                 <th className="px-5 py-4">Schedule</th>
                 <th className="px-5 py-4">Check-in / out</th>
+                <th className="px-5 py-4">Intervals</th>
                 <th className="px-5 py-4">Worked</th>
                 <th className="px-5 py-4">Status</th>
                 {manager && <th className="px-5 py-4">Action</th>}
@@ -565,6 +720,20 @@ export function AttendancePage() {
                     <br />
                     {formatDateTime(record.checkOutAt)}
                   </td>
+                  <td className="px-5 py-4 text-xs text-slate-500">
+                    {record.intervals?.length ? (
+                      <div className="space-y-1">
+                        {record.intervals.map((interval, index) => (
+                          <p key={interval._id ?? `${record._id}-${index}`}>
+                            {formatTime(interval.startedAt)}–{formatTime(interval.endedAt)} ·{' '}
+                            {interval.endedAt ? clockDuration(interval.durationSeconds) : 'Running'}
+                          </p>
+                        ))}
+                      </div>
+                    ) : (
+                      'No intervals'
+                    )}
+                  </td>
                   <td className="px-5 py-4">
                     <span className="inline-flex items-center gap-1">
                       <Clock3 className="size-4" />
@@ -573,6 +742,11 @@ export function AttendancePage() {
                     {record.overtimeMinutes > 0 && (
                       <span className="mt-1 block text-xs font-bold text-emerald-600 dark:text-emerald-400">
                         +{duration(record.overtimeMinutes)} overtime
+                      </span>
+                    )}
+                    {(record.intervalSeconds ?? 0) > 0 && (
+                      <span className="mt-1 block text-xs text-slate-500">
+                        {clockDuration(record.intervalSeconds)} interval
                       </span>
                     )}
                   </td>

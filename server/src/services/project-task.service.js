@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { PERMISSIONS, USER_ROLES } from '../constants/auth.constants.js';
+import { PERMISSIONS, USER_ROLES, USER_STATUSES } from '../constants/auth.constants.js';
 import { NOTIFICATION_TYPES } from '../constants/communication.constants.js';
 import { Client } from '../models/client.model.js';
 import { Project } from '../models/project.model.js';
@@ -81,14 +81,85 @@ async function validateProjectRefs(input, user) {
 async function projectParticipantIds(project) {
   const participants = new Set([idOf(project.manager), ...(project.members ?? []).map(idOf)]);
   if (project.team) {
-    const teamMembers = await User.find({
-      $or: [{ teams: idOf(project.team) }, { primaryTeam: idOf(project.team) }],
-      archivedAt: null,
-    }).distinct('_id');
+    const [teamMembers, team] = await Promise.all([
+      User.find({
+        $or: [{ teams: idOf(project.team) }, { primaryTeam: idOf(project.team) }],
+        archivedAt: null,
+      }).distinct('_id'),
+      Team.findById(idOf(project.team)).select('supervisor').lean(),
+    ]);
     teamMembers.map(idOf).forEach((id) => participants.add(id));
+    if (team?.supervisor) participants.add(idOf(team.supervisor));
+  }
+  if (project.department) {
+    const departmentSupervisors = await User.find({
+      role: USER_ROLES.SUPERVISOR,
+      status: USER_STATUSES.ACTIVE,
+      archivedAt: null,
+      $or: [
+        { department: idOf(project.department) },
+        { authorizedDepartments: idOf(project.department) },
+      ],
+    }).distinct('_id');
+    departmentSupervisors.map(idOf).forEach((id) => participants.add(id));
   }
   participants.delete(undefined);
   return participants;
+}
+
+function mergeTaskAssignees(assignedTo = [], supervisor) {
+  return [...new Set([...assignedTo.map(idOf), idOf(supervisor)].filter(Boolean))];
+}
+
+async function resolveProjectSupervisor(project, preferredReviewer) {
+  const team = project.team
+    ? await Team.findById(idOf(project.team)).select('supervisor').lean()
+    : null;
+  const orderedCandidates = [
+    preferredReviewer,
+    project.manager,
+    team?.supervisor,
+    ...(project.members ?? []),
+  ]
+    .map(idOf)
+    .filter(Boolean);
+  if (orderedCandidates.length) {
+    const supervisors = await User.find({
+      _id: { $in: orderedCandidates },
+      role: USER_ROLES.SUPERVISOR,
+      status: USER_STATUSES.ACTIVE,
+      archivedAt: null,
+    })
+      .select('_id')
+      .lean();
+    const supervisorIds = new Set(supervisors.map((supervisor) => idOf(supervisor)));
+    const selected = orderedCandidates.find((candidate) => supervisorIds.has(candidate));
+    if (selected) return selected;
+  }
+  if (!project.department) return undefined;
+  const departmentSupervisor = await User.findOne({
+    role: USER_ROLES.SUPERVISOR,
+    status: USER_STATUSES.ACTIVE,
+    archivedAt: null,
+    $or: [
+      { department: idOf(project.department) },
+      { authorizedDepartments: idOf(project.department) },
+    ],
+  })
+    .select('_id')
+    .lean();
+  return idOf(departmentSupervisor);
+}
+
+async function applyCeoTaskSupervisor(input, project, user) {
+  if (user.role !== USER_ROLES.CEO) return input;
+  const supervisor = await resolveProjectSupervisor(project, input.reviewer);
+  if (!supervisor) return input;
+  return {
+    ...input,
+    assignedTo: mergeTaskAssignees(input.assignedTo, supervisor),
+    reviewer: input.reviewer || supervisor,
+  };
 }
 
 export async function listProjects(query, user) {
@@ -358,6 +429,8 @@ export async function createTask(input, user, context) {
   if (!hasPermission(user, PERMISSIONS.TASKS_CREATE))
     throw new AppError('You cannot create tasks', { statusCode: 403, code: 'PERMISSION_DENIED' });
   const project = await validateTaskRefs(input, user);
+  const taskInput = await applyCeoTaskSupervisor(input, project, user);
+  await validateTaskRefs(taskInput, user, project);
   if (
     !isProjectManager(user, project) &&
     user.role !== USER_ROLES.CEO &&
@@ -368,7 +441,7 @@ export async function createTask(input, user, context) {
       code: 'RESOURCE_ACCESS_DENIED',
     });
   const task = await Task.create({
-    ...input,
+    ...taskInput,
     taskNumber: await nextSequence('task', 'TSK'),
     department: project.department?._id ?? project.department,
     createdBy: user._id,
@@ -382,7 +455,7 @@ export async function createTask(input, user, context) {
     ...context,
   });
   await createNotifications({
-    recipients: [...input.assignedTo, input.reviewer]
+    recipients: [...taskInput.assignedTo, taskInput.reviewer]
       .filter(Boolean)
       .filter((recipient) => idOf(recipient) !== idOf(user)),
     type: NOTIFICATION_TYPES.TASK,
@@ -410,7 +483,7 @@ export async function updateTask(id, input, user, context) {
       statusCode: 403,
       code: 'RESOURCE_ACCESS_DENIED',
     });
-  const allowed = manager
+  let allowed = manager
     ? Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'status'))
     : Object.fromEntries(
         Object.entries(input).filter(([key]) =>
@@ -422,7 +495,19 @@ export async function updateTask(id, input, user, context) {
       statusCode: 403,
       code: 'FIELD_UPDATE_DENIED',
     });
-  const targetProject = await validateTaskRefs(allowed, user, project, task.assignedTo);
+  let targetProject = await validateTaskRefs(allowed, user, project, task.assignedTo);
+  if (user.role === USER_ROLES.CEO) {
+    allowed = await applyCeoTaskSupervisor(
+      {
+        ...allowed,
+        assignedTo: allowed.assignedTo ?? task.assignedTo,
+        reviewer: allowed.reviewer ?? task.reviewer,
+      },
+      targetProject,
+      user,
+    );
+    targetProject = await validateTaskRefs(allowed, user, targetProject, task.assignedTo);
+  }
   Object.assign(task, allowed);
   task.department = targetProject.department?._id ?? targetProject.department;
   task.activities.push({
@@ -550,4 +635,4 @@ export async function addTaskTime(id, input, user) {
   return task.populate(taskPopulate);
 }
 
-export const projectTaskInternals = { canTransitionTask };
+export const projectTaskInternals = { canTransitionTask, mergeTaskAssignees };

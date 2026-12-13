@@ -41,12 +41,25 @@ test('attendance separates regular time from overtime after the selected shift d
     new Date('2026-12-12T03:30:00.000Z'),
     new Date('2026-12-12T14:30:00.000Z'),
     { breakMinutes: 60, fullDayMinutes: 480 },
+    3600,
   );
   assert.deepEqual(duration, {
     workedMinutes: 600,
     regularMinutes: 480,
     overtimeMinutes: 120,
   });
+});
+
+test('attendance deducts only measured intervals instead of the full allowance', () => {
+  assert.deepEqual(
+    calculateWorkDuration(
+      new Date('2026-12-13T09:00:00.000Z'),
+      new Date('2026-12-13T09:08:00.000Z'),
+      { breakMinutes: 60, fullDayMinutes: 480 },
+      0,
+    ),
+    { workedMinutes: 8, regularMinutes: 8, overtimeMinutes: 0 },
+  );
 });
 
 test('employees must choose from available schedules when multiple shifts are active', async (t) => {
@@ -77,6 +90,9 @@ test('attendance persistence supports multiple schedules and overtime fields', (
   );
   assert.ok(Attendance.schema.path('regularMinutes'));
   assert.ok(Attendance.schema.path('overtimeMinutes'));
+  assert.ok(Attendance.schema.path('intervals'));
+  assert.ok(Attendance.schema.path('intervalSeconds'));
+  assert.ok(Attendance.schema.path('calculationVersion'));
 });
 
 test('CEO has company-wide HR access and management permissions', () => {

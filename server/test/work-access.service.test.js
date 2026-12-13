@@ -140,6 +140,15 @@ test('task workflow only permits defined submission and review transitions', () 
   assert.equal(projectTaskInternals.canTransitionTask('unknown', 'approved'), false);
 });
 
+test('CEO task assignment retains employees and automatically adds the supervisor once', () => {
+  const employee = new mongoose.Types.ObjectId();
+  const supervisor = new mongoose.Types.ObjectId();
+  assert.deepEqual(projectTaskInternals.mergeTaskAssignees([employee, supervisor], supervisor), [
+    employee.toString(),
+    supervisor.toString(),
+  ]);
+});
+
 test('CEO edit contracts can explicitly clear optional assignments and dates', () => {
   const id = new mongoose.Types.ObjectId().toString();
   assert.equal(
