@@ -22,7 +22,9 @@ export function clientScope(user) {
 
 export function projectScope(user) {
   if (user.role === USER_ROLES.CEO) return {};
+  const teamIds = [...new Set([...(user.teams ?? []), user.primaryTeam].filter(Boolean).map(idOf))];
   const personal = [{ manager: user._id }, { members: user._id }];
+  if (teamIds.length) personal.push({ team: { $in: teamIds } });
   if (user.role === USER_ROLES.SUPERVISOR)
     personal.push({ department: { $in: assignedDepartmentIds(user) } });
   return { $or: personal };

@@ -78,6 +78,19 @@ async function validateProjectRefs(input, user) {
   }
 }
 
+async function projectParticipantIds(project) {
+  const participants = new Set([idOf(project.manager), ...(project.members ?? []).map(idOf)]);
+  if (project.team) {
+    const teamMembers = await User.find({
+      $or: [{ teams: idOf(project.team) }, { primaryTeam: idOf(project.team) }],
+      archivedAt: null,
+    }).distinct('_id');
+    teamMembers.map(idOf).forEach((id) => participants.add(id));
+  }
+  participants.delete(undefined);
+  return participants;
+}
+
 export async function listProjects(query, user) {
   const filters = [projectScope(user), { archivedAt: null }];
   if (query.search) {
@@ -127,9 +140,9 @@ export async function createProject(input, user, context) {
     targetId: project._id,
     ...context,
   });
-  const projectRecipients = [project.manager, ...project.members]
-    .map(idOf)
-    .filter((recipient) => recipient && recipient !== idOf(user));
+  const projectRecipients = [...(await projectParticipantIds(project))].filter(
+    (recipient) => recipient && recipient !== idOf(user),
+  );
   if (projectRecipients.length)
     await createNotifications({
       recipients: projectRecipients,
@@ -184,9 +197,9 @@ export async function updateProject(id, input, user, context) {
     metadata: { fields: Object.keys(input) },
     ...context,
   });
-  const projectRecipients = [project.manager, ...project.members]
-    .map(idOf)
-    .filter((recipient) => recipient && recipient !== idOf(user));
+  const projectRecipients = [...(await projectParticipantIds(project))].filter(
+    (recipient) => recipient && recipient !== idOf(user),
+  );
   if (projectRecipients.length)
     await createNotifications({
       recipients: projectRecipients,
@@ -292,7 +305,7 @@ async function validateTaskRefs(input, user, fallbackProject, fallbackAssignees 
       statusCode: 422,
       code: 'INVALID_TASK_PROJECT',
     });
-  const members = new Set([idOf(project.manager), ...(project.members ?? []).map(idOf)]);
+  const members = await projectParticipantIds(project);
   const assignees = input.assignedTo ?? fallbackAssignees;
   if (assignees.some((id) => !members.has(idOf(id))))
     throw new AppError('Tasks can only be assigned to project members', {

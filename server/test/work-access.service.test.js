@@ -58,14 +58,23 @@ test('supervisor work scopes include their primary and authorized departments', 
   );
 });
 
-test('employee scopes contain only directly assigned CRM work', () => {
-  const employee = { _id: new mongoose.Types.ObjectId(), role: USER_ROLES.EMPLOYEE };
+test('employee scopes include direct and team-assigned CRM work', () => {
+  const team = new mongoose.Types.ObjectId();
+  const employee = {
+    _id: new mongoose.Types.ObjectId(),
+    role: USER_ROLES.EMPLOYEE,
+    teams: [team],
+  };
   const anotherEmployee = new mongoose.Types.ObjectId();
 
   assert.deepEqual(leadScope(employee), { assignedTo: employee._id });
   assert.deepEqual(clientScope(employee), { accountManager: employee._id });
   assert.deepEqual(projectScope(employee), {
-    $or: [{ manager: employee._id }, { members: employee._id }],
+    $or: [
+      { manager: employee._id },
+      { members: employee._id },
+      { team: { $in: [team.toString()] } },
+    ],
   });
   assert.equal(canManageScoped(employee, { assignedTo: employee._id }, 'assignedTo'), true);
   assert.equal(canManageScoped(employee, { assignedTo: anotherEmployee }, 'assignedTo'), false);

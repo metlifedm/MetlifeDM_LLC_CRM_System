@@ -1,7 +1,10 @@
 import { USER_ROLES, USER_STATUSES } from '../constants/auth.constants.js';
 import { AuditLog } from '../models/audit-log.model.js';
+import { Project } from '../models/project.model.js';
 import { RefreshSession } from '../models/refresh-session.model.js';
+import { Task } from '../models/task.model.js';
 import { User } from '../models/user.model.js';
+import { projectScope, taskScope } from './work-access.service.js';
 
 function buildAccountSummary(user, activeSessions) {
   const profileFields = [
@@ -50,6 +53,59 @@ async function getRecentActivity(actorFilter) {
         }
       : null,
   }));
+}
+
+async function getAssignedWork(user, now) {
+  const openTaskStatuses = ['todo', 'in_progress', 'submitted', 'rejected', 'revision'];
+  const dueSoonLimit = new Date(now.getTime() + 7 * 86_400_000);
+  const projectsFilter = { $and: [projectScope(user), { archivedAt: null }] };
+  const tasksFilter = { $and: [await taskScope(user), { archivedAt: null }] };
+  const [projectCount, taskCount, dueSoon, projects, tasks] = await Promise.all([
+    Project.countDocuments(projectsFilter),
+    Task.countDocuments({ $and: [tasksFilter, { status: { $in: openTaskStatuses } }] }),
+    Task.countDocuments({
+      $and: [
+        tasksFilter,
+        { status: { $in: openTaskStatuses } },
+        { deadline: { $gte: now, $lte: dueSoonLimit } },
+      ],
+    }),
+    Project.find(projectsFilter)
+      .sort({ deadline: 1, updatedAt: -1 })
+      .limit(5)
+      .select('projectNumber name status progress deadline client')
+      .populate('client', 'name')
+      .lean(),
+    Task.find({ $and: [tasksFilter, { status: { $in: openTaskStatuses } }] })
+      .sort({ deadline: 1, priority: -1, updatedAt: -1 })
+      .limit(6)
+      .select('taskNumber title status priority progress deadline project')
+      .populate('project', 'name projectNumber')
+      .lean(),
+  ]);
+
+  return {
+    metrics: { assignedProjects: projectCount, openTasks: taskCount, dueSoon },
+    projects: projects.map((project) => ({
+      id: project._id,
+      projectNumber: project.projectNumber,
+      name: project.name,
+      status: project.status,
+      progress: project.progress,
+      deadline: project.deadline,
+      client: project.client?.name,
+    })),
+    tasks: tasks.map((task) => ({
+      id: task._id,
+      taskNumber: task.taskNumber,
+      title: task.title,
+      status: task.status,
+      priority: task.priority,
+      progress: task.progress,
+      deadline: task.deadline,
+      project: task.project?.name,
+    })),
+  };
 }
 
 export async function getDashboardSummary(user) {
@@ -120,17 +176,18 @@ export async function getDashboardSummary(user) {
     };
   }
 
+  const assignedWork = await getAssignedWork(user, now);
   return {
     scope: USER_ROLES.EMPLOYEE,
     generatedAt: now,
     metrics: {
       activeSessions,
       profileCompleteness: account.profileCompleteness,
-      accountAgeDays: account.accountAgeDays,
-      securityStatus: user.mustChangePassword ? 'action_required' : 'protected',
+      ...assignedWork.metrics,
     },
     roleDistribution: [],
     account,
+    assignedWork: { projects: assignedWork.projects, tasks: assignedWork.tasks },
     recentActivity: await getRecentActivity(user._id),
   };
 }

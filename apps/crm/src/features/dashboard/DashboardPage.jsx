@@ -1,8 +1,11 @@
 import {
   Activity,
+  ArrowRight,
+  BriefcaseBusiness,
   Building2,
+  CalendarClock,
   CheckCircle2,
-  Clock3,
+  ListChecks,
   RefreshCw,
   ShieldCheck,
   UserRoundCheck,
@@ -10,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { loadDashboard } from './dashboard.slice.js';
 
@@ -40,10 +44,10 @@ const metricDefinitions = {
     ['activeSessions', 'My sessions', Activity, 'Your current active sessions'],
   ],
   employee: [
-    ['activeSessions', 'Active sessions', Activity, 'Your signed-in devices'],
+    ['assignedProjects', 'My projects', BriefcaseBusiness, 'Projects assigned directly or by team'],
+    ['openTasks', 'Open tasks', ListChecks, 'Tasks requiring your attention'],
+    ['dueSoon', 'Due soon', CalendarClock, 'Tasks due within the next seven days'],
     ['profileCompleteness', 'Profile complete', UserRoundCheck, 'Current profile coverage', '%'],
-    ['accountAgeDays', 'Account age', Clock3, 'Days since your account was created'],
-    ['securityStatus', 'Security', ShieldCheck, 'Current account protection'],
   ],
 };
 
@@ -143,6 +147,106 @@ function ActivityFeed({ events }) {
   );
 }
 
+function EmployeeWork({ assignedWork }) {
+  const projects = assignedWork?.projects ?? [];
+  const tasks = assignedWork?.tasks ?? [];
+  return (
+    <section className="grid gap-6 xl:grid-cols-2" aria-label="Assigned work">
+      <article className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold text-navy dark:text-white">Assigned projects</h2>
+            <p className="mt-1 text-sm text-slate-500">Direct and team-based project access</p>
+          </div>
+          <Link
+            className="inline-flex items-center gap-1 text-sm font-bold text-gold-dark"
+            to="/projects"
+          >
+            View all <ArrowRight className="size-4" />
+          </Link>
+        </div>
+        <div className="mt-4 space-y-2">
+          {projects.length ? (
+            projects.map((project) => (
+              <Link
+                key={project.id}
+                className="block rounded-xl border border-slate-200 p-4 transition hover:border-gold hover:bg-amber-50/30 dark:border-slate-700 dark:hover:bg-slate-800"
+                to="/projects"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-gold-dark">{project.projectNumber}</p>
+                    <p className="truncate font-bold text-navy dark:text-white">{project.name}</p>
+                    <p className="mt-1 truncate text-xs text-slate-500">
+                      {project.client || 'Internal project'}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {project.status.replaceAll('_', ' ')}
+                  </span>
+                </div>
+                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-gold"
+                    style={{ width: `${project.progress}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-xs text-slate-500">{project.progress}% complete</p>
+              </Link>
+            ))
+          ) : (
+            <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">
+              No projects are assigned to you yet.
+            </p>
+          )}
+        </div>
+      </article>
+
+      <article className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold text-navy dark:text-white">Open tasks</h2>
+            <p className="mt-1 text-sm text-slate-500">Your current project assignments</p>
+          </div>
+          <Link
+            className="inline-flex items-center gap-1 text-sm font-bold text-gold-dark"
+            to="/tasks"
+          >
+            View all <ArrowRight className="size-4" />
+          </Link>
+        </div>
+        <div className="mt-4 space-y-2">
+          {tasks.length ? (
+            tasks.map((task) => (
+              <Link
+                key={task.id}
+                className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-4 transition hover:border-gold hover:bg-amber-50/30 dark:border-slate-700 dark:hover:bg-slate-800"
+                to="/tasks"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-gold-dark">{task.taskNumber}</p>
+                  <p className="truncate font-bold text-navy dark:text-white">{task.title}</p>
+                  <p className="mt-1 truncate text-xs text-slate-500">{task.project}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-[10px] font-black uppercase text-slate-500">{task.priority}</p>
+                  <p className="mt-1 text-xs font-semibold capitalize text-slate-600 dark:text-slate-300">
+                    {task.status.replaceAll('_', ' ')}
+                  </p>
+                </div>
+              </Link>
+            ))
+          ) : (
+            <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">
+              No open tasks are assigned to you.
+            </p>
+          )}
+        </div>
+      </article>
+    </section>
+  );
+}
+
 export function DashboardPage() {
   const dispatch = useDispatch();
   const user = useSelector((state) => state.auth.user);
@@ -211,6 +315,8 @@ export function DashboardPage() {
           />
         ))}
       </section>
+
+      {data.scope === 'employee' && <EmployeeWork assignedWork={data.assignedWork} />}
 
       <section className="grid gap-6 xl:grid-cols-5">
         <article className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm xl:col-span-3 dark:border-slate-800 dark:bg-slate-900">
