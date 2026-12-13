@@ -1,4 +1,4 @@
-import { Clock3, MessageSquarePlus, Plus, Search, TimerReset } from 'lucide-react';
+import { Archive, Clock3, MessageSquarePlus, Pencil, Plus, Search, TimerReset } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Field, inputClass, Modal } from '../../components/Modal.jsx';
@@ -13,18 +13,23 @@ import { employeesApi } from '../organization/organization.service.js';
 import { projectsApi, tasksApi } from './work.service.js';
 
 const statuses = ['todo', 'in_progress', 'submitted', 'approved', 'rejected', 'revision'];
-function TaskForm({ projects, reviewers, onSubmit, busy }) {
-  const [form, setForm] = useState({
-    title: '',
-    project: '',
-    description: '',
-    assignedTo: '',
-    reviewer: '',
-    priority: 'medium',
-    startDate: '',
-    deadline: '',
-    checklist: '',
-  });
+function taskDate(value) {
+  return value ? new Date(value).toISOString().slice(0, 10) : '';
+}
+
+function TaskForm({ initial, projects, reviewers, onSubmit, busy }) {
+  const [form, setForm] = useState(() => ({
+    title: initial?.title ?? '',
+    project: initial?.project?._id ?? '',
+    description: initial?.description ?? '',
+    assignedTo: initial?.assignedTo?.map((assignee) => assignee._id) ?? [],
+    reviewer: initial?.reviewer?._id ?? '',
+    priority: initial?.priority ?? 'medium',
+    startDate: taskDate(initial?.startDate),
+    deadline: taskDate(initial?.deadline),
+    progress: initial?.progress ?? 0,
+    checklist: initial?.checklist?.map((item) => item.text).join(', ') ?? '',
+  }));
   const project = projects.find((p) => p._id === form.project);
   const members = project
     ? [project.manager, ...(project.members || [])]
@@ -37,18 +42,20 @@ function TaskForm({ projects, reviewers, onSubmit, busy }) {
       title: form.title,
       project: form.project,
       description: form.description || undefined,
-      assignedTo: [form.assignedTo],
-      reviewer: form.reviewer || undefined,
+      assignedTo: form.assignedTo,
+      reviewer: form.reviewer || (initial ? null : undefined),
       priority: form.priority,
-      startDate: form.startDate || undefined,
-      deadline: form.deadline || undefined,
-      status: 'todo',
-      progress: 0,
+      startDate: form.startDate || (initial ? null : undefined),
+      deadline: form.deadline || (initial ? null : undefined),
+      progress: Number(form.progress),
       checklist: form.checklist
         .split(',')
         .map((v) => v.trim())
         .filter(Boolean)
-        .map((text) => ({ text, completed: false })),
+        .map((text) => ({
+          text,
+          completed: initial?.checklist?.find((item) => item.text === text)?.completed ?? false,
+        })),
     });
   }
   return (
@@ -67,7 +74,7 @@ function TaskForm({ projects, reviewers, onSubmit, busy }) {
             className={inputClass}
             required
             value={form.project}
-            onChange={(e) => setForm({ ...form, project: e.target.value, assignedTo: '' })}
+            onChange={(e) => setForm({ ...form, project: e.target.value, assignedTo: [] })}
           >
             <option value="">Select project</option>
             {projects.map((p) => (
@@ -79,12 +86,17 @@ function TaskForm({ projects, reviewers, onSubmit, busy }) {
         </Field>
         <Field label="Assignee">
           <select
-            className={inputClass}
+            className={`${inputClass} min-h-28`}
             required
+            multiple
             value={form.assignedTo}
-            onChange={(e) => setForm({ ...form, assignedTo: e.target.value })}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                assignedTo: [...e.target.selectedOptions].map((option) => option.value),
+              })
+            }
           >
-            <option value="">Select member</option>
             {members.map((m) => (
               <option key={m._id} value={m._id}>
                 {m.firstName} {m.lastName}
@@ -99,6 +111,12 @@ function TaskForm({ projects, reviewers, onSubmit, busy }) {
             onChange={(e) => setForm({ ...form, reviewer: e.target.value })}
           >
             <option value="">Project manager</option>
+            {initial?.reviewer &&
+              !reviewers.some((reviewer) => reviewer.id === initial.reviewer._id) && (
+                <option value={initial.reviewer._id}>
+                  {initial.reviewer.firstName} {initial.reviewer.lastName}
+                </option>
+              )}
             {reviewers.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.fullName}
@@ -125,6 +143,24 @@ function TaskForm({ projects, reviewers, onSubmit, busy }) {
             onChange={(e) => setForm({ ...form, deadline: e.target.value })}
           />
         </Field>
+        <Field label="Start date">
+          <input
+            className={inputClass}
+            type="date"
+            value={form.startDate}
+            onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+          />
+        </Field>
+        <Field label="Progress">
+          <input
+            className={inputClass}
+            type="number"
+            min="0"
+            max="100"
+            value={form.progress}
+            onChange={(e) => setForm({ ...form, progress: e.target.value })}
+          />
+        </Field>
       </div>
       <Field label="Description">
         <textarea
@@ -141,7 +177,7 @@ function TaskForm({ projects, reviewers, onSubmit, busy }) {
         />
       </Field>
       <button className="w-full rounded-xl bg-navy px-5 py-3 font-bold text-white" disabled={busy}>
-        {busy ? 'Creating…' : 'Create task'}
+        {busy ? 'Saving…' : initial ? 'Save task' : 'Create task'}
       </button>
     </form>
   );
@@ -151,6 +187,7 @@ export function TasksPage() {
   const user = useSelector((s) => s.auth.user);
   const canCreate = user.role !== 'employee';
   const canReview = user.role !== 'employee';
+  const canArchive = user.role === 'ceo';
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
   const [reviewers, setReviewers] = useState([]);
@@ -159,6 +196,7 @@ export function TasksPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [selected, setSelected] = useState(null);
   const [comment, setComment] = useState('');
   const [minutes, setMinutes] = useState('');
@@ -185,11 +223,27 @@ export function TasksPage() {
     const t = setTimeout(load, 200);
     return () => clearTimeout(t);
   }, [load]);
-  async function create(payload) {
+  async function save(payload) {
     setBusy(true);
     try {
-      await tasksApi.create(payload);
+      if (editing) await tasksApi.update(editing._id, payload);
+      else await tasksApi.create({ ...payload, status: 'todo' });
       setCreateOpen(false);
+      setEditing(null);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function archive() {
+    if (!window.confirm(`Archive ${selected.title}? It will be removed from active task boards.`))
+      return;
+    setBusy(true);
+    try {
+      await tasksApi.archive(selected._id);
+      setSelected(null);
       await load();
     } catch (e) {
       setError(e.message);
@@ -271,7 +325,10 @@ export function TasksPage() {
           canCreate ? (
             <button
               className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setEditing(null);
+                setCreateOpen(true);
+              }}
             >
               <Plus className="size-4" />
               New task
@@ -342,11 +399,21 @@ export function TasksPage() {
       )}
       <Modal
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="Create task"
+        onClose={() => {
+          setCreateOpen(false);
+          setEditing(null);
+        }}
+        title={editing ? 'Edit task' : 'Create task'}
         size="max-w-3xl"
       >
-        <TaskForm projects={projects} reviewers={reviewers} onSubmit={create} busy={busy} />
+        <TaskForm
+          key={editing?._id ?? 'create'}
+          initial={editing}
+          projects={projects}
+          reviewers={reviewers}
+          onSubmit={save}
+          busy={busy}
+        />
       </Modal>
       <Modal
         open={Boolean(selected)}
@@ -356,18 +423,43 @@ export function TasksPage() {
       >
         {selected && (
           <div className="space-y-5">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-gold-dark">{selected.taskNumber}</span>
-                <StatusBadge value={selected.status} />
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-gold-dark">{selected.taskNumber}</span>
+                  <StatusBadge value={selected.status} />
+                </div>
+                <h3 className="mt-1 text-2xl font-black text-navy dark:text-white">
+                  {selected.title}
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  {selected.project?.name} · Assigned to{' '}
+                  {selected.assignedTo?.map((a) => a.firstName).join(', ')}
+                </p>
               </div>
-              <h3 className="mt-1 text-2xl font-black text-navy dark:text-white">
-                {selected.title}
-              </h3>
-              <p className="mt-1 text-sm text-slate-500">
-                {selected.project?.name} · Assigned to{' '}
-                {selected.assignedTo?.map((a) => a.firstName).join(', ')}
-              </p>
+              {canCreate && (
+                <div className="flex gap-2">
+                  <button
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold dark:border-slate-700"
+                    onClick={() => {
+                      setEditing(selected);
+                      setSelected(null);
+                      setCreateOpen(true);
+                    }}
+                  >
+                    <Pencil className="size-3.5" /> Edit
+                  </button>
+                  {canArchive && (
+                    <button
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 dark:border-red-900 dark:text-red-300"
+                      onClick={archive}
+                      disabled={busy}
+                    >
+                      <Archive className="size-3.5" /> Archive
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
               {selected.description || 'No description.'}

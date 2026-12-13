@@ -1,4 +1,12 @@
-import { CircleDollarSign, MessageSquarePlus, Plus, Search, UserRoundCheck } from 'lucide-react';
+import {
+  Archive,
+  CircleDollarSign,
+  MessageSquarePlus,
+  Pencil,
+  Plus,
+  Search,
+  UserRoundCheck,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Field, inputClass, Modal } from '../../components/Modal.jsx';
@@ -27,8 +35,32 @@ const emptyForm = {
   nextFollowUpAt: '',
 };
 
-function LeadForm({ employees, departments, onSubmit, busy }) {
-  const [form, setForm] = useState(emptyForm);
+function leadDateTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
+function LeadForm({ initial, employees, departments, onSubmit, busy }) {
+  const [form, setForm] = useState(() =>
+    initial
+      ? {
+          title: initial.title,
+          companyName: initial.companyName ?? '',
+          contactName: initial.contact?.name ?? '',
+          email: initial.contact?.email ?? '',
+          phone: initial.contact?.phone ?? '',
+          source: initial.source,
+          services: initial.serviceRequirements?.join(', ') ?? '',
+          estimatedValue: initial.estimatedValue ?? '',
+          assignedTo: initial.assignedTo?._id ?? '',
+          department: initial.department?._id ?? '',
+          nextFollowUpAt: leadDateTime(initial.nextFollowUpAt),
+          stage: initial.stage,
+        }
+      : { ...emptyForm, stage: 'new' },
+  );
   function submit(event) {
     event.preventDefault();
     onSubmit({
@@ -46,9 +78,10 @@ function LeadForm({ employees, departments, onSubmit, busy }) {
         .filter(Boolean),
       estimatedValue: Number(form.estimatedValue || 0),
       currency: 'USD',
-      assignedTo: form.assignedTo || undefined,
-      department: form.department || undefined,
-      nextFollowUpAt: form.nextFollowUpAt || undefined,
+      stage: form.stage,
+      assignedTo: form.assignedTo || (initial ? null : undefined),
+      department: form.department || (initial ? null : undefined),
+      nextFollowUpAt: form.nextFollowUpAt || (initial ? null : undefined),
     });
   }
   return (
@@ -113,6 +146,19 @@ function LeadForm({ employees, departments, onSubmit, busy }) {
             ))}
           </select>
         </Field>
+        <Field label="Pipeline stage">
+          <select
+            className={inputClass}
+            value={form.stage}
+            onChange={(e) => setForm({ ...form, stage: e.target.value })}
+          >
+            {editableStages.map((stage) => (
+              <option key={stage} value={stage}>
+                {stage}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Estimated value">
           <input
             className={inputClass}
@@ -167,7 +213,7 @@ function LeadForm({ employees, departments, onSubmit, busy }) {
         />
       </Field>
       <button className="w-full rounded-xl bg-navy px-5 py-3 font-bold text-white" disabled={busy}>
-        {busy ? 'Creating…' : 'Create lead'}
+        {busy ? 'Saving…' : initial ? 'Save lead' : 'Create lead'}
       </button>
     </form>
   );
@@ -183,10 +229,12 @@ export function LeadsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [selected, setSelected] = useState(null);
   const [note, setNote] = useState('');
   const canCreate = user.role !== 'employee';
   const canConvert = user.role !== 'employee';
+  const canArchive = user.role === 'ceo';
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -208,11 +256,27 @@ export function LeadsPage() {
     const timer = setTimeout(load, 200);
     return () => clearTimeout(timer);
   }, [load]);
-  async function create(payload) {
+  async function save(payload) {
     setBusy(true);
     try {
-      await leadsApi.create(payload);
+      if (editing) await leadsApi.update(editing._id, payload);
+      else await leadsApi.create(payload);
       setCreateOpen(false);
+      setEditing(null);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function archive() {
+    if (!window.confirm(`Archive ${selected.title}? It will be removed from the lead pipeline.`))
+      return;
+    setBusy(true);
+    try {
+      await leadsApi.archive(selected._id);
+      setSelected(null);
       await load();
     } catch (e) {
       setError(e.message);
@@ -286,7 +350,10 @@ export function LeadsPage() {
           canCreate ? (
             <button
               className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setEditing(null);
+                setCreateOpen(true);
+              }}
             >
               <Plus className="size-4" />
               New lead
@@ -367,8 +434,23 @@ export function LeadsPage() {
           description="Create the first opportunity or adjust your search."
         />
       )}
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create lead">
-        <LeadForm employees={employees} departments={departments} onSubmit={create} busy={busy} />
+      <Modal
+        open={createOpen}
+        onClose={() => {
+          setCreateOpen(false);
+          setEditing(null);
+        }}
+        title={editing ? 'Edit lead' : 'Create lead'}
+        size="max-w-3xl"
+      >
+        <LeadForm
+          key={editing?._id ?? 'create'}
+          initial={editing}
+          employees={employees}
+          departments={departments}
+          onSubmit={save}
+          busy={busy}
+        />
       </Modal>
       <Modal
         open={Boolean(selected)}
@@ -378,13 +460,40 @@ export function LeadsPage() {
       >
         {selected && (
           <div className="space-y-5">
-            <div>
-              <p className="text-xs font-bold text-gold-dark">{selected.leadNumber}</p>
-              <h3 className="text-2xl font-black text-navy dark:text-white">{selected.title}</h3>
-              <p className="mt-1 text-sm text-slate-500">
-                {selected.contact.name} ·{' '}
-                {selected.contact.email || selected.contact.phone || 'No contact channel'}
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-gold-dark">{selected.leadNumber}</p>
+                <h3 className="text-2xl font-black text-navy dark:text-white">{selected.title}</h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  {selected.contact.name} ·{' '}
+                  {selected.contact.email || selected.contact.phone || 'No contact channel'}
+                </p>
+              </div>
+              {(canCreate || canArchive) && (
+                <div className="flex gap-2">
+                  {canCreate && !selected.convertedClient && (
+                    <button
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold dark:border-slate-700"
+                      onClick={() => {
+                        setEditing(selected);
+                        setSelected(null);
+                        setCreateOpen(true);
+                      }}
+                    >
+                      <Pencil className="size-3.5" /> Edit
+                    </button>
+                  )}
+                  {canArchive && (
+                    <button
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 dark:border-red-900 dark:text-red-300"
+                      onClick={archive}
+                      disabled={busy}
+                    >
+                      <Archive className="size-3.5" /> Archive
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <Info label="Stage" value={selected.stage} />

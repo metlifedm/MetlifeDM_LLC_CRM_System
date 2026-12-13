@@ -1,4 +1,4 @@
-import { Building2, Mail, Plus, Search, UserRound } from 'lucide-react';
+import { Archive, Building2, Mail, Pencil, Plus, Search, UserRound } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Field, inputClass, Modal } from '../../components/Modal.jsx';
@@ -12,21 +12,31 @@ import {
 import { departmentsApi, employeesApi } from '../organization/organization.service.js';
 import { clientsApi } from './work.service.js';
 
-function ClientForm({ employees, departments, onSubmit, busy }) {
-  const [form, setForm] = useState({
-    type: 'company',
-    name: '',
-    companyName: '',
-    contactName: '',
-    email: '',
-    phone: '',
-    country: '',
-    timezone: 'America/New_York',
-    services: '',
-    accountManager: '',
-    department: '',
-    contractValue: '',
-  });
+function clientDate(value) {
+  return value ? new Date(value).toISOString().slice(0, 10) : '';
+}
+
+function ClientForm({ initial, employees, departments, onSubmit, busy }) {
+  const [form, setForm] = useState(() => ({
+    type: initial?.type ?? 'company',
+    name: initial?.name ?? '',
+    companyName: initial?.companyName ?? '',
+    contactName: initial?.primaryContact?.name ?? '',
+    email: initial?.primaryContact?.email ?? '',
+    phone: initial?.primaryContact?.phone ?? '',
+    address: initial?.address ?? '',
+    country: initial?.country ?? '',
+    timezone: initial?.timezone ?? 'America/New_York',
+    services: initial?.services?.join(', ') ?? '',
+    accountManager: initial?.accountManager?._id ?? '',
+    department: initial?.department?._id ?? '',
+    contractValue: initial?.contract?.value ?? '',
+    contractStartDate: clientDate(initial?.contract?.startDate),
+    contractEndDate: clientDate(initial?.contract?.endDate),
+    contractStatus: initial?.contract?.status ?? 'draft',
+    status: initial?.status ?? 'active',
+    notes: initial?.notes ?? '',
+  }));
   function submit(e) {
     e.preventDefault();
     onSubmit({
@@ -39,17 +49,25 @@ function ClientForm({ employees, departments, onSubmit, busy }) {
         phone: form.phone || undefined,
       },
       country: form.country || undefined,
+      address: form.address || undefined,
       timezone: form.timezone,
       services: form.services
         .split(',')
         .map((v) => v.trim())
         .filter(Boolean),
-      accountManager: form.accountManager || undefined,
-      department: form.department || undefined,
-      status: 'active',
-      contract: form.contractValue
-        ? { value: Number(form.contractValue), status: 'draft' }
-        : undefined,
+      accountManager: form.accountManager || (initial ? null : undefined),
+      department: form.department || (initial ? null : undefined),
+      status: form.status,
+      notes: form.notes || undefined,
+      contract:
+        form.contractValue || form.contractStartDate || form.contractEndDate
+          ? {
+              value: form.contractValue ? Number(form.contractValue) : undefined,
+              startDate: form.contractStartDate || undefined,
+              endDate: form.contractEndDate || undefined,
+              status: form.contractStatus,
+            }
+          : undefined,
     });
   }
   return (
@@ -109,6 +127,21 @@ function ClientForm({ employees, departments, onSubmit, busy }) {
             onChange={(e) => setForm({ ...form, country: e.target.value })}
           />
         </Field>
+        <Field label="Timezone">
+          <input
+            className={inputClass}
+            required
+            value={form.timezone}
+            onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+          />
+        </Field>
+        <Field label="Address">
+          <input
+            className={inputClass}
+            value={form.address}
+            onChange={(e) => setForm({ ...form, address: e.target.value })}
+          />
+        </Field>
         <Field label="Contract value">
           <input
             className={inputClass}
@@ -117,6 +150,36 @@ function ClientForm({ employees, departments, onSubmit, busy }) {
             value={form.contractValue}
             onChange={(e) => setForm({ ...form, contractValue: e.target.value })}
           />
+        </Field>
+        <Field label="Contract start">
+          <input
+            className={inputClass}
+            type="date"
+            value={form.contractStartDate}
+            onChange={(e) => setForm({ ...form, contractStartDate: e.target.value })}
+          />
+        </Field>
+        <Field label="Contract end">
+          <input
+            className={inputClass}
+            type="date"
+            min={form.contractStartDate || undefined}
+            value={form.contractEndDate}
+            onChange={(e) => setForm({ ...form, contractEndDate: e.target.value })}
+          />
+        </Field>
+        <Field label="Contract status">
+          <select
+            className={inputClass}
+            value={form.contractStatus}
+            onChange={(e) => setForm({ ...form, contractStatus: e.target.value })}
+          >
+            {['draft', 'active', 'expired', 'terminated'].map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field label="Account manager">
           <select
@@ -146,6 +209,17 @@ function ClientForm({ employees, departments, onSubmit, busy }) {
             ))}
           </select>
         </Field>
+        <Field label="Account status">
+          <select
+            className={inputClass}
+            value={form.status}
+            onChange={(e) => setForm({ ...form, status: e.target.value })}
+          >
+            <option value="active">Active</option>
+            <option value="on_hold">On hold</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </Field>
       </div>
       <Field label="Purchased services" hint="Comma-separated">
         <input
@@ -154,8 +228,15 @@ function ClientForm({ employees, departments, onSubmit, busy }) {
           onChange={(e) => setForm({ ...form, services: e.target.value })}
         />
       </Field>
+      <Field label="Internal notes">
+        <textarea
+          className={`${inputClass} min-h-24`}
+          value={form.notes}
+          onChange={(e) => setForm({ ...form, notes: e.target.value })}
+        />
+      </Field>
       <button className="w-full rounded-xl bg-navy px-5 py-3 font-bold text-white" disabled={busy}>
-        {busy ? 'Creating…' : 'Create client'}
+        {busy ? 'Saving…' : initial ? 'Save client' : 'Create client'}
       </button>
     </form>
   );
@@ -163,7 +244,8 @@ function ClientForm({ employees, departments, onSubmit, busy }) {
 
 export function ClientsPage() {
   const user = useSelector((state) => state.auth.user);
-  const canCreate = user.role !== 'employee';
+  const canManage = user.role !== 'employee';
+  const canArchive = user.role === 'ceo';
   const [clients, setClients] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -172,6 +254,7 @@ export function ClientsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -193,11 +276,28 @@ export function ClientsPage() {
     const t = setTimeout(load, 200);
     return () => clearTimeout(t);
   }, [load]);
-  async function create(payload) {
+  async function save(payload) {
     setBusy(true);
     try {
-      await clientsApi.create(payload);
+      if (editing) await clientsApi.update(editing._id, payload);
+      else await clientsApi.create(payload);
       setOpen(false);
+      setEditing(null);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function archive(client) {
+    if (
+      !window.confirm(`Archive ${client.name}? The client will be removed from active CRM lists.`)
+    )
+      return;
+    setBusy(true);
+    try {
+      await clientsApi.archive(client._id);
       await load();
     } catch (e) {
       setError(e.message);
@@ -223,10 +323,13 @@ export function ClientsPage() {
         title="Clients"
         description="Manage client ownership, purchased services, contacts, contracts, and account status."
         action={
-          canCreate ? (
+          canManage ? (
             <button
               className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white"
-              onClick={() => setOpen(true)}
+              onClick={() => {
+                setEditing(null);
+                setOpen(true);
+              }}
             >
               <Plus className="size-4" />
               New client
@@ -285,7 +388,7 @@ export function ClientsPage() {
                   </span>
                 ))}
               </div>
-              {canCreate && (
+              {canManage && (
                 <select
                   className={`${inputClass} mt-4 py-2`}
                   value={client.status}
@@ -297,6 +400,30 @@ export function ClientsPage() {
                   <option value="inactive">Inactive</option>
                 </select>
               )}
+              {(canManage || canArchive) && (
+                <div className="mt-3 flex gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  {canManage && (
+                    <button
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold dark:border-slate-700"
+                      onClick={() => {
+                        setEditing(client);
+                        setOpen(true);
+                      }}
+                    >
+                      <Pencil className="size-3.5" /> Edit
+                    </button>
+                  )}
+                  {canArchive && (
+                    <button
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 dark:border-red-900 dark:text-red-300"
+                      disabled={busy}
+                      onClick={() => archive(client)}
+                    >
+                      <Archive className="size-3.5" /> Archive
+                    </button>
+                  )}
+                </div>
+              )}
             </article>
           ))}
         </div>
@@ -306,8 +433,23 @@ export function ClientsPage() {
           description="Convert a qualified lead or create a client directly."
         />
       )}
-      <Modal open={open} onClose={() => setOpen(false)} title="Create client">
-        <ClientForm employees={employees} departments={departments} onSubmit={create} busy={busy} />
+      <Modal
+        open={open}
+        onClose={() => {
+          setOpen(false);
+          setEditing(null);
+        }}
+        title={editing ? 'Edit client' : 'Create client'}
+        size="max-w-3xl"
+      >
+        <ClientForm
+          key={editing?._id ?? 'create'}
+          initial={editing}
+          employees={employees}
+          departments={departments}
+          onSubmit={save}
+          busy={busy}
+        />
       </Modal>
     </div>
   );

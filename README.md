@@ -92,8 +92,9 @@ through Phase 9.
 - Task boards with assignees, reviewers, priorities, checklists, deadlines, comments, and time entries
 - Enforced task workflow from todo through submission and management approval, rejection, or revision
 - CEO-wide, supervisor-department, and employee-assignment access boundaries across all work records
-- Immutable audit events for material creation, updates, conversion, and task workflow transitions
-- Responsive, API-backed Leads, Clients, Projects, and Tasks screens with empty/error/loading states
+- CEO create/edit/archive controls across leads, clients, projects, and tasks, with dependency-safe soft deletion
+- Immutable audit events for material creation, updates, archival, conversion, and task workflow transitions
+- Responsive, API-backed Leads, Clients, Projects, and Tasks screens with complete management forms
 
 ### Phase 6: attendance, leave, and HR operations
 
@@ -209,10 +210,10 @@ out-of-scope accounts and records remain unavailable even if a user knows the AP
 | Sidebar item      | Available to                       | What the page contains                                                                                                                                                                                                 | Main workflow                                                                                                                                                                                                                |
 | ----------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Dashboard**     | CEO, supervisor, employee          | A live role-specific summary. CEO sees company people, role distribution, sessions, and security activity; supervisors see authorized departments and team members; employees see personal account and profile health. | Review the current operational scope after sign-in and use it as the starting page.                                                                                                                                          |
-| **Leads**         | All roles                          | A stage-based sales pipeline: `new`, `contacted`, `qualified`, `proposal`, `negotiation`, `won`, and `lost`, with ownership, value, follow-up, proposal, contact, and notes.                                           | CEO/supervisor creates and assigns a lead. The assignee updates it. Management converts a qualified lead into a client.                                                                                                      |
-| **Clients**       | All roles                          | Client accounts, contacts, services, contracts, department ownership, account manager, value, and lifecycle status.                                                                                                    | Management creates a client directly or converts a lead. The assigned account manager maintains the client record.                                                                                                           |
-| **Projects**      | All roles                          | Delivery projects connected to clients, managers, departments, teams, members, schedules, budgets, progress, and milestones.                                                                                           | Management creates and staffs a project. The manager updates status/progress and maintains milestones. Completion requires management authority.                                                                             |
-| **Tasks**         | All roles                          | A Kanban-style board for project work with assignees, reviewer, priority, deadline, checklist, comments, and time entries.                                                                                             | Management creates a task. Assignees move it through work and submission. A reviewer approves, rejects, or requests revision.                                                                                                |
+| **Leads**         | All roles                          | A stage-based sales pipeline: `new`, `contacted`, `qualified`, `proposal`, `negotiation`, `won`, and `lost`, with ownership, value, follow-up, proposal, contact, and notes.                                           | CEO/supervisor creates and assigns a lead. The assignee updates it. Management converts a qualified lead into a client; the CEO can edit or archive any lead.                                                                |
+| **Clients**       | All roles                          | Client accounts, contacts, services, contracts, department ownership, account manager, value, and lifecycle status.                                                                                                    | Management creates a client directly or converts a lead. The CEO can edit every field and archive a client after its active projects are archived.                                                                           |
+| **Projects**      | All roles                          | Delivery projects connected to clients, managers, departments, teams, members, schedules, budgets, progress, and milestones.                                                                                           | Management creates and staffs a project. The CEO can edit or archive any project; archival also safely hides its active tasks.                                                                                               |
+| **Tasks**         | All roles                          | A Kanban-style board for project work with assignees, reviewer, priority, deadline, checklist, comments, and time entries.                                                                                             | Management creates and edits tasks. Assignees follow the submission workflow, reviewers decide the outcome, and the CEO can archive any task.                                                                                |
 | **Attendance**    | All roles                          | Today's selectable shift, check-in/check-out controls, monthly regular/overtime metrics, and attendance history. Authorized managers also receive scoped records and correction controls.                              | Employee selects an available company/department schedule and checks in using server time. Checkout calculates regular and overtime minutes. Supervisor/CEO reviews records and performs audited corrections when permitted. |
 | **Leave**         | All roles                          | Leave balance context, application form, request history, status filters, cancellation, and management review controls.                                                                                                | Employee submits a request. The system checks overlap, policy, schedule, and balance. Supervisor/CEO approves or rejects it; cancellation restores reserved balance safely.                                                  |
 | **HR operations** | CEO and supervisor                 | Multiple company/department work schedules and leave categories. Supervisors can review policy; the CEO can create/activate schedules, configure leave types, and adjust balances.                                     | CEO establishes one or more selectable shifts and the leave policy before attendance and leave features are used.                                                                                                            |
@@ -551,23 +552,23 @@ second CEO after company accounts exist.
 
 ### Sales and delivery API
 
-| Method         | Endpoint                                     | Purpose                                  |
-| -------------- | -------------------------------------------- | ---------------------------------------- |
-| `GET`, `POST`  | `/api/v1/leads`                              | List or create scoped leads              |
-| `GET`, `PATCH` | `/api/v1/leads/:leadId`                      | Read or update a scoped lead             |
-| `POST`         | `/api/v1/leads/:leadId/notes`                | Add a lead note                          |
-| `POST`         | `/api/v1/leads/:leadId/convert`              | Atomically convert a lead to a client    |
-| `GET`, `POST`  | `/api/v1/clients`                            | List or create clients                   |
-| `GET`, `PATCH` | `/api/v1/clients/:clientId`                  | Read or update a scoped client           |
-| `GET`, `POST`  | `/api/v1/projects`                           | List or create projects                  |
-| `GET`, `PATCH` | `/api/v1/projects/:projectId`                | Read or update a scoped project          |
-| `POST`         | `/api/v1/projects/:projectId/milestones`     | Add a project milestone                  |
-| `PATCH`        | `/api/v1/projects/:projectId/milestones/:id` | Update a project milestone               |
-| `GET`, `POST`  | `/api/v1/tasks`                              | List or create project tasks             |
-| `GET`, `PATCH` | `/api/v1/tasks/:taskId`                      | Read or update a scoped task             |
-| `POST`         | `/api/v1/tasks/:taskId/transitions`          | Run a validated task workflow transition |
-| `POST`         | `/api/v1/tasks/:taskId/comments`             | Add a task comment                       |
-| `POST`         | `/api/v1/tasks/:taskId/time-entries`         | Log task work time                       |
+| Method                   | Endpoint                                     | Purpose                                  |
+| ------------------------ | -------------------------------------------- | ---------------------------------------- |
+| `GET`, `POST`            | `/api/v1/leads`                              | List or create scoped leads              |
+| `GET`, `PATCH`, `DELETE` | `/api/v1/leads/:leadId`                      | Read, update, or archive a lead          |
+| `POST`                   | `/api/v1/leads/:leadId/notes`                | Add a lead note                          |
+| `POST`                   | `/api/v1/leads/:leadId/convert`              | Atomically convert a lead to a client    |
+| `GET`, `POST`            | `/api/v1/clients`                            | List or create clients                   |
+| `GET`, `PATCH`, `DELETE` | `/api/v1/clients/:clientId`                  | Read, update, or archive a client        |
+| `GET`, `POST`            | `/api/v1/projects`                           | List or create projects                  |
+| `GET`, `PATCH`, `DELETE` | `/api/v1/projects/:projectId`                | Read, update, or archive a project       |
+| `POST`                   | `/api/v1/projects/:projectId/milestones`     | Add a project milestone                  |
+| `PATCH`                  | `/api/v1/projects/:projectId/milestones/:id` | Update a project milestone               |
+| `GET`, `POST`            | `/api/v1/tasks`                              | List or create project tasks             |
+| `GET`, `PATCH`, `DELETE` | `/api/v1/tasks/:taskId`                      | Read, update, or archive a task          |
+| `POST`                   | `/api/v1/tasks/:taskId/transition`           | Run a validated task workflow transition |
+| `POST`                   | `/api/v1/tasks/:taskId/comments`             | Add a task comment                       |
+| `POST`                   | `/api/v1/tasks/:taskId/time`                 | Log task work time                       |
 
 ### Attendance and HR API
 

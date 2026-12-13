@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   addMilestoneController,
+  archiveProjectController,
   createProjectController,
   getProjectController,
   listProjectsController,
@@ -29,3 +30,4 @@ projectRouter.patch(
 );
 projectRouter.get('/:projectId', validate(projectIdSchema), getProjectController);
 projectRouter.patch('/:projectId', validate(updateProjectSchema), updateProjectController);
+projectRouter.delete('/:projectId', validate(projectIdSchema), archiveProjectController);

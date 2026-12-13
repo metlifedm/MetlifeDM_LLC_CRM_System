@@ -1,5 +1,7 @@
 import {
   addLeadNote,
+  archiveClient,
+  archiveLead,
   convertLead,
   createClient,
   createLead,
@@ -31,6 +33,10 @@ export const updateLeadController = asyncHandler(async (req, res) =>
     data: { lead: await updateLead(req.params.leadId, req.body, req.user, getRequestContext(req)) },
   }),
 );
+export const archiveLeadController = asyncHandler(async (req, res) => {
+  await archiveLead(req.params.leadId, req.user, getRequestContext(req));
+  res.status(204).send();
+});
 export const addLeadNoteController = asyncHandler(async (req, res) =>
   res.json({
     success: true,
@@ -65,3 +71,7 @@ export const updateClientController = asyncHandler(async (req, res) =>
     },
   }),
 );
+export const archiveClientController = asyncHandler(async (req, res) => {
+  await archiveClient(req.params.clientId, req.user, getRequestContext(req));
+  res.status(204).send();
+});

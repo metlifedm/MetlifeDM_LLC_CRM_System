@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { PERMISSIONS, USER_ROLES } from '../constants/auth.constants.js';
 import { NOTIFICATION_TYPES } from '../constants/communication.constants.js';
 import { Client } from '../models/client.model.js';
@@ -199,6 +200,47 @@ export async function updateProject(id, input, user, context) {
   return project.populate(projectPopulate);
 }
 
+export async function archiveProject(id, user, context) {
+  if (!hasPermission(user, PERMISSIONS.PROJECTS_ARCHIVE))
+    throw new AppError('You cannot archive projects', {
+      statusCode: 403,
+      code: 'PERMISSION_DENIED',
+    });
+  const session = await mongoose.startSession();
+  let project;
+  let archivedTasks = 0;
+  try {
+    await session.withTransaction(async () => {
+      project = await Project.findOne({ _id: id, archivedAt: null }).session(session);
+      if (!project)
+        throw new AppError('Project was not found', {
+          statusCode: 404,
+          code: 'PROJECT_NOT_FOUND',
+        });
+      const archivedAt = new Date();
+      project.archivedAt = archivedAt;
+      project.status = 'cancelled';
+      await project.save({ session });
+      const taskResult = await Task.updateMany(
+        { project: project._id, archivedAt: null },
+        { $set: { archivedAt } },
+        { session },
+      );
+      archivedTasks = taskResult.modifiedCount;
+    });
+  } finally {
+    await session.endSession();
+  }
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'project.archived',
+    targetType: 'Project',
+    targetId: project._id,
+    metadata: { archivedTasks },
+    ...context,
+  });
+}
+
 export async function addMilestone(projectId, input, user) {
   const project = await Project.findOne({ _id: projectId, archivedAt: null });
   if (!project || !isProjectManager(user, project))
@@ -243,6 +285,35 @@ function canManageTask(user, task, project) {
   );
 }
 
+async function validateTaskRefs(input, user, fallbackProject, fallbackAssignees = []) {
+  const project = input.project ? await getProject(input.project, user) : fallbackProject;
+  if (!project || project.archivedAt)
+    throw new AppError('The selected project is not available', {
+      statusCode: 422,
+      code: 'INVALID_TASK_PROJECT',
+    });
+  const members = new Set([idOf(project.manager), ...(project.members ?? []).map(idOf)]);
+  const assignees = input.assignedTo ?? fallbackAssignees;
+  if (assignees.some((id) => !members.has(idOf(id))))
+    throw new AppError('Tasks can only be assigned to project members', {
+      statusCode: 422,
+      code: 'INVALID_TASK_ASSIGNEE',
+    });
+  if (
+    input.reviewer &&
+    !(await User.exists({
+      _id: input.reviewer,
+      archivedAt: null,
+      role: { $in: [USER_ROLES.CEO, USER_ROLES.SUPERVISOR] },
+    }))
+  )
+    throw new AppError('Task reviewer must be a CEO or supervisor', {
+      statusCode: 422,
+      code: 'INVALID_TASK_REVIEWER',
+    });
+  return project;
+}
+
 export async function listTasks(query, user) {
   const filters = [await taskScope(user), { archivedAt: null }];
   if (query.search) {
@@ -273,7 +344,7 @@ export async function getTask(id, user) {
 export async function createTask(input, user, context) {
   if (!hasPermission(user, PERMISSIONS.TASKS_CREATE))
     throw new AppError('You cannot create tasks', { statusCode: 403, code: 'PERMISSION_DENIED' });
-  const project = await getProject(input.project, user);
+  const project = await validateTaskRefs(input, user);
   if (
     !isProjectManager(user, project) &&
     user.role !== USER_ROLES.CEO &&
@@ -282,24 +353,6 @@ export async function createTask(input, user, context) {
     throw new AppError('You cannot create tasks for this project', {
       statusCode: 403,
       code: 'RESOURCE_ACCESS_DENIED',
-    });
-  const members = new Set([idOf(project.manager), ...(project.members ?? []).map(idOf)]);
-  if (input.assignedTo.some((id) => !members.has(id)))
-    throw new AppError('Tasks can only be assigned to project members', {
-      statusCode: 422,
-      code: 'INVALID_TASK_ASSIGNEE',
-    });
-  if (
-    input.reviewer &&
-    !(await User.exists({
-      _id: input.reviewer,
-      archivedAt: null,
-      role: { $in: [USER_ROLES.CEO, USER_ROLES.SUPERVISOR] },
-    }))
-  )
-    throw new AppError('Task reviewer must be a CEO or supervisor', {
-      statusCode: 422,
-      code: 'INVALID_TASK_REVIEWER',
     });
   const task = await Task.create({
     ...input,
@@ -356,7 +409,9 @@ export async function updateTask(id, input, user, context) {
       statusCode: 403,
       code: 'FIELD_UPDATE_DENIED',
     });
+  const targetProject = await validateTaskRefs(allowed, user, project, task.assignedTo);
   Object.assign(task, allowed);
+  task.department = targetProject.department?._id ?? targetProject.department;
   task.activities.push({
     action: 'task.updated',
     actor: user._id,
@@ -372,6 +427,26 @@ export async function updateTask(id, input, user, context) {
     ...context,
   });
   return task.populate(taskPopulate);
+}
+
+export async function archiveTask(id, user, context) {
+  if (!hasPermission(user, PERMISSIONS.TASKS_ARCHIVE))
+    throw new AppError('You cannot archive tasks', {
+      statusCode: 403,
+      code: 'PERMISSION_DENIED',
+    });
+  const task = await Task.findOne({ _id: id, archivedAt: null });
+  if (!task) throw new AppError('Task was not found', { statusCode: 404, code: 'TASK_NOT_FOUND' });
+  task.archivedAt = new Date();
+  task.activities.push({ action: 'task.archived', actor: user._id });
+  await task.save();
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'task.archived',
+    targetType: 'Task',
+    targetId: task._id,
+    ...context,
+  });
 }
 
 const transitionMap = {

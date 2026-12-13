@@ -13,6 +13,7 @@ export const leadsApi = {
   get: (id) => apiRequest(`/leads/${id}`),
   create: (body) => apiRequest('/leads', { method: 'POST', body }),
   update: (id, body) => apiRequest(`/leads/${id}`, { method: 'PATCH', body }),
+  archive: (id) => apiRequest(`/leads/${id}`, { method: 'DELETE' }),
   note: (id, content) => apiRequest(`/leads/${id}/notes`, { method: 'POST', body: { content } }),
   convert: (id, body) => apiRequest(`/leads/${id}/convert`, { method: 'POST', body }),
 };
@@ -21,12 +22,14 @@ export const clientsApi = {
   get: (id) => apiRequest(`/clients/${id}`),
   create: (body) => apiRequest('/clients', { method: 'POST', body }),
   update: (id, body) => apiRequest(`/clients/${id}`, { method: 'PATCH', body }),
+  archive: (id) => apiRequest(`/clients/${id}`, { method: 'DELETE' }),
 };
 export const projectsApi = {
   list: (query) => apiRequest(`/projects${qs(query)}`),
   get: (id) => apiRequest(`/projects/${id}`),
   create: (body) => apiRequest('/projects', { method: 'POST', body }),
   update: (id, body) => apiRequest(`/projects/${id}`, { method: 'PATCH', body }),
+  archive: (id) => apiRequest(`/projects/${id}`, { method: 'DELETE' }),
   addMilestone: (id, body) => apiRequest(`/projects/${id}/milestones`, { method: 'POST', body }),
   updateMilestone: (id, milestoneId, body) =>
     apiRequest(`/projects/${id}/milestones/${milestoneId}`, { method: 'PATCH', body }),
@@ -36,6 +39,7 @@ export const tasksApi = {
   get: (id) => apiRequest(`/tasks/${id}`),
   create: (body) => apiRequest('/tasks', { method: 'POST', body }),
   update: (id, body) => apiRequest(`/tasks/${id}`, { method: 'PATCH', body }),
+  archive: (id) => apiRequest(`/tasks/${id}`, { method: 'DELETE' }),
   transition: (id, status, note) =>
     apiRequest(`/tasks/${id}/transition`, { method: 'POST', body: { status, note } }),
   comment: (id, content) =>

@@ -2,6 +2,8 @@ import {
   addMilestone,
   addTaskComment,
   addTaskTime,
+  archiveProject,
+  archiveTask,
   createProject,
   createTask,
   getProject,
@@ -41,6 +43,10 @@ export const updateProjectController = asyncHandler(async (req, res) =>
     },
   }),
 );
+export const archiveProjectController = asyncHandler(async (req, res) => {
+  await archiveProject(req.params.projectId, req.user, getRequestContext(req));
+  res.status(204).send();
+});
 export const addMilestoneController = asyncHandler(async (req, res) =>
   res.status(201).json({
     success: true,
@@ -78,6 +84,10 @@ export const updateTaskController = asyncHandler(async (req, res) =>
     data: { task: await updateTask(req.params.taskId, req.body, req.user, getRequestContext(req)) },
   }),
 );
+export const archiveTaskController = asyncHandler(async (req, res) => {
+  await archiveTask(req.params.taskId, req.user, getRequestContext(req));
+  res.status(204).send();
+});
 export const transitionTaskController = asyncHandler(async (req, res) =>
   res.json({
     success: true,

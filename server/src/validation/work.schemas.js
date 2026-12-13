@@ -10,9 +10,10 @@ import {
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid ID');
 const optionalId = z
-  .union([objectId, z.literal('')])
+  .union([objectId, z.literal(''), z.null()])
   .optional()
-  .transform((v) => v || undefined);
+  .transform((v) => (v === '' ? undefined : v));
+const optionalDate = z.union([z.null(), z.coerce.date()]).optional();
 const optionalText = (max) => z.string().trim().max(max).optional();
 const pageQuery = {
   page: z.coerce.number().int().min(1).default(1),
@@ -49,14 +50,14 @@ export const createLeadSchema = z.object({
     stage: z.enum(LEAD_STAGES).default('new'),
     assignedTo: optionalId,
     department: optionalId,
-    nextFollowUpAt: z.coerce.date().optional(),
+    nextFollowUpAt: optionalDate,
     proposal: z
       .object({
         status: z
           .enum(['not_started', 'draft', 'sent', 'accepted', 'rejected'])
           .default('not_started'),
         amount: z.coerce.number().min(0).optional(),
-        sentAt: z.coerce.date().optional(),
+        sentAt: optionalDate,
       })
       .optional(),
   }),
@@ -97,8 +98,8 @@ const clientBody = z.object({
   notes: optionalText(5000),
   contract: z
     .object({
-      startDate: z.coerce.date().optional(),
-      endDate: z.coerce.date().optional(),
+      startDate: optionalDate,
+      endDate: optionalDate,
       value: z.coerce.number().min(0).optional(),
       status: z.enum(['draft', 'active', 'expired', 'terminated']).default('draft'),
     })
@@ -125,8 +126,8 @@ const projectBody = z.object({
   serviceCategory: z.string().trim().min(2).max(120),
   description: optionalText(5000),
   objectives: z.array(z.string().trim().min(1).max(500)).max(30).default([]),
-  startDate: z.coerce.date().optional(),
-  deadline: z.coerce.date().optional(),
+  startDate: optionalDate,
+  deadline: optionalDate,
   budget: z.coerce.number().min(0).default(0),
   currency: z.string().trim().length(3).default('USD'),
   manager: objectId,
@@ -154,7 +155,7 @@ export const addMilestoneSchema = z.object({
   params: z.object({ projectId: objectId }),
   body: z.object({
     title: z.string().trim().min(1).max(180),
-    dueDate: z.coerce.date().optional(),
+    dueDate: optionalDate,
     status: z.enum(['pending', 'in_progress', 'completed']).default('pending'),
   }),
 });
@@ -163,7 +164,7 @@ export const updateMilestoneSchema = z.object({
   body: z
     .object({
       title: z.string().trim().min(1).max(180).optional(),
-      dueDate: z.coerce.date().optional(),
+      dueDate: optionalDate,
       status: z.enum(['pending', 'in_progress', 'completed']).optional(),
     })
     .refine((v) => Object.keys(v).length > 0),
@@ -176,8 +177,8 @@ const taskBody = z.object({
   assignedTo: z.array(objectId).min(1).max(30),
   reviewer: optionalId,
   priority: z.enum(TASK_PRIORITIES).default('medium'),
-  startDate: z.coerce.date().optional(),
-  deadline: z.coerce.date().optional(),
+  startDate: optionalDate,
+  deadline: optionalDate,
   status: z.enum(TASK_STATUSES).default('todo'),
   progress: z.coerce.number().min(0).max(100).default(0),
   checklist: z

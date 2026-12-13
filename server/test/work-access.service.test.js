@@ -5,6 +5,12 @@ import { PERMISSIONS, USER_ROLES } from '../src/constants/auth.constants.js';
 import { hasPermission } from '../src/services/permission.service.js';
 import { projectTaskInternals } from '../src/services/project-task.service.js';
 import {
+  updateClientSchema,
+  updateLeadSchema,
+  updateProjectSchema,
+  updateTaskSchema,
+} from '../src/validation/work.schemas.js';
+import {
   canManageScoped,
   clientScope,
   isProjectManager,
@@ -19,8 +25,12 @@ test('CEO has company-wide work scopes and every Phase 5 permission', () => {
   assert.deepEqual(clientScope(ceo), {});
   assert.deepEqual(projectScope(ceo), {});
   assert.equal(hasPermission(ceo, PERMISSIONS.LEADS_CONVERT), true);
+  assert.equal(hasPermission(ceo, PERMISSIONS.LEADS_ARCHIVE), true);
+  assert.equal(hasPermission(ceo, PERMISSIONS.CLIENTS_ARCHIVE), true);
   assert.equal(hasPermission(ceo, PERMISSIONS.PROJECTS_CREATE), true);
+  assert.equal(hasPermission(ceo, PERMISSIONS.PROJECTS_ARCHIVE), true);
   assert.equal(hasPermission(ceo, PERMISSIONS.TASKS_REVIEW), true);
+  assert.equal(hasPermission(ceo, PERMISSIONS.TASKS_ARCHIVE), true);
 });
 
 test('supervisor work scopes include their primary and authorized departments', () => {
@@ -38,6 +48,10 @@ test('supervisor work scopes include their primary and authorized departments', 
   assert.deepEqual(clientScope(supervisor).$or[1].department.$in, expectedDepartments);
   assert.deepEqual(projectScope(supervisor).$or[2].department.$in, expectedDepartments);
   assert.equal(canManageScoped(supervisor, { department: primaryDepartment }, 'assignedTo'), true);
+  assert.equal(hasPermission(supervisor, PERMISSIONS.LEADS_ARCHIVE), false);
+  assert.equal(hasPermission(supervisor, PERMISSIONS.CLIENTS_ARCHIVE), false);
+  assert.equal(hasPermission(supervisor, PERMISSIONS.PROJECTS_ARCHIVE), false);
+  assert.equal(hasPermission(supervisor, PERMISSIONS.TASKS_ARCHIVE), false);
   assert.equal(
     canManageScoped(supervisor, { department: new mongoose.Types.ObjectId() }, 'assignedTo'),
     false,
@@ -59,6 +73,7 @@ test('employee scopes contain only directly assigned CRM work', () => {
   assert.equal(hasPermission(employee, PERMISSIONS.CLIENTS_UPDATE_ASSIGNED), false);
   assert.equal(hasPermission(employee, PERMISSIONS.TASKS_UPDATE_ASSIGNED), true);
   assert.equal(hasPermission(employee, PERMISSIONS.TASKS_REVIEW), false);
+  assert.equal(hasPermission(employee, PERMISSIONS.TASKS_ARCHIVE), false);
 });
 
 test('explicit permission denials override role permissions', () => {
@@ -79,4 +94,26 @@ test('task workflow only permits defined submission and review transitions', () 
   assert.equal(projectTaskInternals.canTransitionTask('submitted', 'revision'), true);
   assert.equal(projectTaskInternals.canTransitionTask('approved', 'in_progress'), false);
   assert.equal(projectTaskInternals.canTransitionTask('unknown', 'approved'), false);
+});
+
+test('CEO edit contracts can explicitly clear optional assignments and dates', () => {
+  const id = new mongoose.Types.ObjectId().toString();
+  assert.equal(
+    updateLeadSchema.safeParse({ params: { leadId: id }, body: { assignedTo: null } }).success,
+    true,
+  );
+  assert.equal(
+    updateClientSchema.safeParse({ params: { clientId: id }, body: { department: null } }).success,
+    true,
+  );
+  const clearedProjectDeadline = updateProjectSchema.safeParse({
+    params: { projectId: id },
+    body: { deadline: null },
+  });
+  assert.equal(clearedProjectDeadline.success, true);
+  assert.equal(clearedProjectDeadline.data.body.deadline, null);
+  assert.equal(
+    updateTaskSchema.safeParse({ params: { taskId: id }, body: { reviewer: null } }).success,
+    true,
+  );
 });

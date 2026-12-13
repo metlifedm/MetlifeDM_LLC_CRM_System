@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   addLeadNoteController,
+  archiveLeadController,
   convertLeadController,
   createLeadController,
   getLeadController,
@@ -25,3 +26,4 @@ leadRouter.post('/:leadId/notes', validate(leadNoteSchema), addLeadNoteControlle
 leadRouter.post('/:leadId/convert', validate(convertLeadSchema), convertLeadController);
 leadRouter.get('/:leadId', validate(leadIdSchema), getLeadController);
 leadRouter.patch('/:leadId', validate(updateLeadSchema), updateLeadController);
+leadRouter.delete('/:leadId', validate(leadIdSchema), archiveLeadController);

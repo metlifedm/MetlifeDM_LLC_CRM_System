@@ -1,4 +1,12 @@
-import { CalendarDays, CircleDollarSign, Plus, Search, Target } from 'lucide-react';
+import {
+  Archive,
+  CalendarDays,
+  CircleDollarSign,
+  Pencil,
+  Plus,
+  Search,
+  Target,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Field, inputClass, Modal } from '../../components/Modal.jsx';
@@ -12,21 +20,36 @@ import {
 import { departmentsApi, employeesApi, teamsApi } from '../organization/organization.service.js';
 import { clientsApi, projectsApi } from './work.service.js';
 
-function ProjectForm({ clients, employees, departments, teams, onSubmit, busy, currentUser }) {
-  const [form, setForm] = useState({
-    name: '',
-    client: '',
-    serviceCategory: '',
-    description: '',
-    objectives: '',
-    startDate: '',
-    deadline: '',
-    budget: '',
-    manager: currentUser.id,
-    department: '',
-    team: '',
-    members: [],
-  });
+function dateValue(value) {
+  return value ? new Date(value).toISOString().slice(0, 10) : '';
+}
+
+function ProjectForm({
+  initial,
+  clients,
+  employees,
+  departments,
+  teams,
+  onSubmit,
+  busy,
+  currentUser,
+}) {
+  const [form, setForm] = useState(() => ({
+    name: initial?.name ?? '',
+    client: initial?.client?._id ?? '',
+    serviceCategory: initial?.serviceCategory ?? '',
+    description: initial?.description ?? '',
+    objectives: initial?.objectives?.join(', ') ?? '',
+    startDate: dateValue(initial?.startDate),
+    deadline: dateValue(initial?.deadline),
+    budget: initial?.budget ?? '',
+    manager: initial?.manager?._id ?? currentUser.id,
+    department: initial?.department?._id ?? '',
+    team: initial?.team?._id ?? '',
+    members: initial?.members?.map((member) => member._id) ?? [],
+    progress: initial?.progress ?? 0,
+    status: initial?.status ?? 'planning',
+  }));
   function submit(e) {
     e.preventDefault();
     onSubmit({
@@ -36,15 +59,15 @@ function ProjectForm({ clients, employees, departments, teams, onSubmit, busy, c
         .split(',')
         .map((v) => v.trim())
         .filter(Boolean),
-      startDate: form.startDate || undefined,
-      deadline: form.deadline || undefined,
+      startDate: form.startDate || (initial ? null : undefined),
+      deadline: form.deadline || (initial ? null : undefined),
       budget: Number(form.budget || 0),
       currency: 'USD',
-      department: form.department || undefined,
-      team: form.team || undefined,
+      department: form.department || (initial ? null : undefined),
+      team: form.team || (initial ? null : undefined),
       members: [...new Set([...form.members, form.manager])],
-      progress: 0,
-      status: 'planning',
+      progress: Number(form.progress),
+      status: form.status,
     });
   }
   return (
@@ -148,6 +171,29 @@ function ProjectForm({ clients, employees, departments, teams, onSubmit, busy, c
             onChange={(e) => setForm({ ...form, budget: e.target.value })}
           />
         </Field>
+        <Field label="Progress">
+          <input
+            className={inputClass}
+            type="number"
+            min="0"
+            max="100"
+            value={form.progress}
+            onChange={(e) => setForm({ ...form, progress: e.target.value })}
+          />
+        </Field>
+        <Field label="Status">
+          <select
+            className={inputClass}
+            value={form.status}
+            onChange={(e) => setForm({ ...form, status: e.target.value })}
+          >
+            {['planning', 'active', 'on_hold', 'review', 'completed', 'cancelled'].map((value) => (
+              <option key={value} value={value}>
+                {value.replaceAll('_', ' ')}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Project members">
           <select
             className={`${inputClass} min-h-28`}
@@ -180,7 +226,7 @@ function ProjectForm({ clients, employees, departments, teams, onSubmit, busy, c
         />
       </Field>
       <button className="w-full rounded-xl bg-navy px-5 py-3 font-bold text-white" disabled={busy}>
-        {busy ? 'Creating…' : 'Create project'}
+        {busy ? 'Saving…' : initial ? 'Save project' : 'Create project'}
       </button>
     </form>
   );
@@ -188,7 +234,8 @@ function ProjectForm({ clients, employees, departments, teams, onSubmit, busy, c
 
 export function ProjectsPage() {
   const user = useSelector((state) => state.auth.user);
-  const canCreate = user.role !== 'employee';
+  const canManage = user.role !== 'employee';
+  const canArchive = user.role === 'ceo';
   const [projects, setProjects] = useState([]);
   const [clients, setClients] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -199,6 +246,7 @@ export function ProjectsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [selected, setSelected] = useState(null);
   const [milestone, setMilestone] = useState({ title: '', dueDate: '' });
   const load = useCallback(async () => {
@@ -226,11 +274,31 @@ export function ProjectsPage() {
     const t = setTimeout(load, 200);
     return () => clearTimeout(t);
   }, [load]);
-  async function create(payload) {
+  async function save(payload) {
     setBusy(true);
     try {
-      await projectsApi.create(payload);
+      if (editing) await projectsApi.update(editing._id, payload);
+      else await projectsApi.create(payload);
       setCreateOpen(false);
+      setEditing(null);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function archive() {
+    if (
+      !window.confirm(
+        `Archive ${selected.name}? Its active tasks will also be archived and hidden from employees.`,
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await projectsApi.archive(selected._id);
+      setSelected(null);
       await load();
     } catch (e) {
       setError(e.message);
@@ -285,10 +353,13 @@ export function ProjectsPage() {
         title="Projects"
         description="Manage client engagements, budgets, teams, milestones, deadlines, progress, and completion."
         action={
-          canCreate ? (
+          canManage ? (
             <button
               className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-bold text-white"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setEditing(null);
+                setCreateOpen(true);
+              }}
             >
               <Plus className="size-4" />
               New project
@@ -347,16 +418,21 @@ export function ProjectsPage() {
       )}
       <Modal
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="Create project"
+        onClose={() => {
+          setCreateOpen(false);
+          setEditing(null);
+        }}
+        title={editing ? 'Edit project' : 'Create project'}
         size="max-w-3xl"
       >
         <ProjectForm
+          key={editing?._id ?? 'create'}
+          initial={editing}
           clients={clients}
           employees={employees}
           departments={departments}
           teams={teams}
-          onSubmit={create}
+          onSubmit={save}
           busy={busy}
           currentUser={user}
         />
@@ -370,12 +446,39 @@ export function ProjectsPage() {
         {selected && (
           <div className="space-y-5">
             <div>
-              <p className="text-xs font-bold text-gold-dark">{selected.projectNumber}</p>
-              <h3 className="text-2xl font-black text-navy dark:text-white">{selected.name}</h3>
-              <p className="text-sm text-slate-500">
-                {selected.client?.name} · Managed by {selected.manager?.firstName}{' '}
-                {selected.manager?.lastName}
-              </p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-gold-dark">{selected.projectNumber}</p>
+                  <h3 className="text-2xl font-black text-navy dark:text-white">{selected.name}</h3>
+                  <p className="text-sm text-slate-500">
+                    {selected.client?.name} · Managed by {selected.manager?.firstName}{' '}
+                    {selected.manager?.lastName}
+                  </p>
+                </div>
+                {canManage && (
+                  <div className="flex gap-2">
+                    <button
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold dark:border-slate-700"
+                      onClick={() => {
+                        setEditing(selected);
+                        setSelected(null);
+                        setCreateOpen(true);
+                      }}
+                    >
+                      <Pencil className="size-3.5" /> Edit
+                    </button>
+                    {canArchive && (
+                      <button
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 dark:border-red-900 dark:text-red-300"
+                        onClick={archive}
+                        disabled={busy}
+                      >
+                        <Archive className="size-3.5" /> Archive
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <Info
@@ -392,7 +495,7 @@ export function ProjectsPage() {
               />
               <Info icon={Target} label="Progress" value={`${selected.progress}%`} />
             </div>
-            {canCreate && (
+            {canManage && (
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Progress">
                   <input
@@ -432,7 +535,7 @@ export function ProjectsPage() {
                   </div>
                 ))}
               </div>
-              {canCreate && (
+              {canManage && (
                 <form className="mt-3 flex gap-2" onSubmit={addMilestone}>
                   <input
                     className={`${inputClass} mt-0`}

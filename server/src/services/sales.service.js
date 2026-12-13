@@ -3,6 +3,7 @@ import { PERMISSIONS } from '../constants/auth.constants.js';
 import { NOTIFICATION_SECTIONS, NOTIFICATION_TYPES } from '../constants/communication.constants.js';
 import { Client } from '../models/client.model.js';
 import { Lead } from '../models/lead.model.js';
+import { Project } from '../models/project.model.js';
 import { User } from '../models/user.model.js';
 import { AppError } from '../utils/app-error.js';
 import { recordAuditEvent } from './audit.service.js';
@@ -142,6 +143,25 @@ export async function updateLead(id, input, user, context) {
       entityId: lead._id,
     });
   return lead.populate(leadPopulate);
+}
+
+export async function archiveLead(id, user, context) {
+  if (!hasPermission(user, PERMISSIONS.LEADS_ARCHIVE))
+    throw new AppError('You cannot archive leads', {
+      statusCode: 403,
+      code: 'PERMISSION_DENIED',
+    });
+  const lead = await Lead.findOne({ _id: id, archivedAt: null });
+  if (!lead) throw new AppError('Lead was not found', { statusCode: 404, code: 'LEAD_NOT_FOUND' });
+  lead.archivedAt = new Date();
+  await lead.save();
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'lead.archived',
+    targetType: 'Lead',
+    targetId: lead._id,
+    ...context,
+  });
 }
 
 export async function addLeadNote(id, content, user) {
@@ -317,4 +337,30 @@ export async function updateClient(id, input, user, context) {
       entityId: client._id,
     });
   return client.populate(clientPopulate);
+}
+
+export async function archiveClient(id, user, context) {
+  if (!hasPermission(user, PERMISSIONS.CLIENTS_ARCHIVE))
+    throw new AppError('You cannot archive clients', {
+      statusCode: 403,
+      code: 'PERMISSION_DENIED',
+    });
+  const client = await Client.findOne({ _id: id, archivedAt: null });
+  if (!client)
+    throw new AppError('Client was not found', { statusCode: 404, code: 'CLIENT_NOT_FOUND' });
+  if (await Project.exists({ client: client._id, archivedAt: null }))
+    throw new AppError("Archive this client's active projects before archiving the client", {
+      statusCode: 409,
+      code: 'CLIENT_HAS_ACTIVE_PROJECTS',
+    });
+  client.archivedAt = new Date();
+  client.status = 'inactive';
+  await client.save();
+  await recordAuditEvent({
+    actor: user._id,
+    action: 'client.archived',
+    targetType: 'Client',
+    targetId: client._id,
+    ...context,
+  });
 }

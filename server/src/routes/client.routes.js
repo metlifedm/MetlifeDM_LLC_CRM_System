@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  archiveClientController,
   createClientController,
   getClientController,
   listClientsController,
@@ -19,3 +20,4 @@ clientRouter.get('/', validate(clientListSchema), listClientsController);
 clientRouter.post('/', validate(createClientSchema), createClientController);
 clientRouter.get('/:clientId', validate(clientIdSchema), getClientController);
 clientRouter.patch('/:clientId', validate(updateClientSchema), updateClientController);
+clientRouter.delete('/:clientId', validate(clientIdSchema), archiveClientController);

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   addTaskCommentController,
   addTaskTimeController,
+  archiveTaskController,
   createTaskController,
   getTaskController,
   listTasksController,
@@ -28,3 +29,4 @@ taskRouter.post('/:taskId/comments', validate(taskCommentSchema), addTaskComment
 taskRouter.post('/:taskId/time', validate(taskTimeSchema), addTaskTimeController);
 taskRouter.get('/:taskId', validate(taskIdSchema), getTaskController);
 taskRouter.patch('/:taskId', validate(updateTaskSchema), updateTaskController);
+taskRouter.delete('/:taskId', validate(taskIdSchema), archiveTaskController);
