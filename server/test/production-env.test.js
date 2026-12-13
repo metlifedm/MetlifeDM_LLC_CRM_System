@@ -33,6 +33,15 @@ test('secure production environment passes fail-fast validation', () => {
   assert.equal(result.COOKIE_SECURE, true);
 });
 
+test('Render services cannot silently run with development cookie security', () => {
+  const result = parseEnvironment({
+    ...secureProductionEnvironment,
+    RENDER: 'true',
+    NODE_ENV: 'development',
+  });
+  assert.equal(result.NODE_ENV, 'production');
+});
+
 test('production refresh cookies survive cross-site Render hosting without exposing the token', () => {
   const options = buildRefreshCookieOptions({
     isProduction: true,

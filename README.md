@@ -710,6 +710,9 @@ and browser refreshes reach React Router: Source `/*`, Destination `/index.html`
 - **Logged out after browser refresh:** redeploy the API with this version, keep `COOKIE_SECURE=true`
   and `COOKIE_DOMAIN` empty on the Render API, and set `VITE_API_BASE_URL` to the complete HTTPS API
   base URL. Clear the old cookie once, sign in again, and confirm `/auth/refresh` returns `200`.
+- **Render API exposes error stacks or uses the `1000` development rate limit:** set
+  `NODE_ENV=production`. The server also forces production validation whenever Render's runtime
+  variables are detected, preventing insecure development refresh cookies from being deployed.
 - **Invalid environment configuration:** startup lists invalid variable names without printing their
   secret values.
 - **Repeated login failures:** the account lock expires after `LOGIN_LOCK_MINUTES`; do not bypass it

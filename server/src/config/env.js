@@ -198,7 +198,12 @@ const envSchema = z
   });
 
 export function parseEnvironment(environment) {
-  const parsed = envSchema.safeParse(environment);
+  const renderRuntime = environment.RENDER === 'true' || Boolean(environment.RENDER_SERVICE_ID);
+  const normalizedEnvironment =
+    renderRuntime && environment.NODE_ENV !== 'test'
+      ? { ...environment, NODE_ENV: 'production' }
+      : environment;
+  const parsed = envSchema.safeParse(normalizedEnvironment);
   if (!parsed.success) {
     const issues = parsed.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`);
     throw new Error(`Invalid environment configuration:\n- ${issues.join('\n- ')}`);
