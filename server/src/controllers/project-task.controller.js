@@ -15,6 +15,10 @@ import {
   updateProject,
   updateTask,
 } from '../services/project-task.service.js';
+import {
+  createProjectContribution,
+  listProjectContributions,
+} from '../services/project-contribution.service.js';
 import { asyncHandler } from '../utils/async-handler.js';
 import { getRequestContext } from '../utils/request-context.js';
 
@@ -62,6 +66,25 @@ export const updateMilestoneController = asyncHandler(async (req, res) =>
         req.params.milestoneId,
         req.body,
         req.user,
+      ),
+    },
+  }),
+);
+export const listProjectContributionsController = asyncHandler(async (req, res) =>
+  res.json({
+    success: true,
+    data: await listProjectContributions(req.params.projectId, req.validatedQuery, req.user),
+  }),
+);
+export const createProjectContributionController = asyncHandler(async (req, res) =>
+  res.status(201).json({
+    success: true,
+    data: {
+      contribution: await createProjectContribution(
+        req.params.projectId,
+        req.body,
+        req.user,
+        getRequestContext(req),
       ),
     },
   }),

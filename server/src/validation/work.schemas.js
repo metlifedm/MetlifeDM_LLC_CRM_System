@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   CLIENT_STATUSES,
+  CONTRIBUTION_CATEGORIES,
   LEAD_SOURCES,
   LEAD_STAGES,
   PROJECT_STATUSES,
@@ -15,6 +16,13 @@ const optionalId = z
   .transform((v) => (v === '' ? undefined : v));
 const optionalDate = z.union([z.null(), z.coerce.date()]).optional();
 const optionalText = (max) => z.string().trim().max(max).optional();
+const calendarDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, 'Use a valid calendar date');
 const pageQuery = {
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(30),
@@ -151,6 +159,24 @@ export const updateProjectSchema = z.object({
   body: projectBody.partial().refine((v) => Object.keys(v).length > 0),
 });
 export const projectIdSchema = z.object({ params: z.object({ projectId: objectId }) });
+export const projectContributionListSchema = z.object({
+  params: z.object({ projectId: objectId }),
+  query: z.object({
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    category: z.enum(CONTRIBUTION_CATEGORIES).optional(),
+  }),
+});
+export const createProjectContributionSchema = z.object({
+  params: z.object({ projectId: objectId }),
+  body: z.object({
+    workDate: calendarDate,
+    minutes: z.coerce.number().int().min(1).max(1440),
+    category: z.enum(CONTRIBUTION_CATEGORIES).default('other'),
+    summary: z.string().trim().min(2).max(240),
+    details: optionalText(4000),
+  }),
+});
 export const addMilestoneSchema = z.object({
   params: z.object({ projectId: objectId }),
   body: z.object({

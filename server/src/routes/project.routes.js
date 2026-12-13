@@ -2,8 +2,10 @@ import { Router } from 'express';
 import {
   addMilestoneController,
   archiveProjectController,
+  createProjectContributionController,
   createProjectController,
   getProjectController,
+  listProjectContributionsController,
   listProjectsController,
   updateMilestoneController,
   updateProjectController,
@@ -12,7 +14,9 @@ import { authenticate, requirePasswordChangeComplete } from '../middleware/auth.
 import { validate } from '../middleware/validate.middleware.js';
 import {
   addMilestoneSchema,
+  createProjectContributionSchema,
   createProjectSchema,
+  projectContributionListSchema,
   projectIdSchema,
   projectListSchema,
   updateMilestoneSchema,
@@ -27,6 +31,16 @@ projectRouter.patch(
   '/:projectId/milestones/:milestoneId',
   validate(updateMilestoneSchema),
   updateMilestoneController,
+);
+projectRouter.get(
+  '/:projectId/contributions',
+  validate(projectContributionListSchema),
+  listProjectContributionsController,
+);
+projectRouter.post(
+  '/:projectId/contributions',
+  validate(createProjectContributionSchema),
+  createProjectContributionController,
 );
 projectRouter.get('/:projectId', validate(projectIdSchema), getProjectController);
 projectRouter.patch('/:projectId', validate(updateProjectSchema), updateProjectController);

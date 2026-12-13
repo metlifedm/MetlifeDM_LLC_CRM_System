@@ -33,6 +33,9 @@ export const projectsApi = {
   addMilestone: (id, body) => apiRequest(`/projects/${id}/milestones`, { method: 'POST', body }),
   updateMilestone: (id, milestoneId, body) =>
     apiRequest(`/projects/${id}/milestones/${milestoneId}`, { method: 'PATCH', body }),
+  contributions: (id, query) => apiRequest(`/projects/${id}/contributions${qs(query)}`),
+  addContribution: (id, body) =>
+    apiRequest(`/projects/${id}/contributions`, { method: 'POST', body }),
 };
 export const tasksApi = {
   list: (query) => apiRequest(`/tasks${qs(query)}`),

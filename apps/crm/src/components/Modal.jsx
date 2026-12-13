@@ -1,22 +1,35 @@
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
+
+let openModalCount = 0;
+let originalBodyOverflow = '';
+let nextModalId = 0;
+const modalStack = [];
 
 export function Modal({ open, onClose, title, description, children, size = 'max-w-2xl' }) {
   useEffect(() => {
     if (!open) return undefined;
+    const modalId = ++nextModalId;
+    modalStack.push(modalId);
     function handleKey(event) {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && modalStack.at(-1) === modalId) onClose();
     }
+    if (openModalCount === 0) originalBodyOverflow = document.body.style.overflow;
+    openModalCount += 1;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKey);
     return () => {
-      document.body.style.overflow = '';
+      const stackIndex = modalStack.indexOf(modalId);
+      if (stackIndex !== -1) modalStack.splice(stackIndex, 1);
+      openModalCount = Math.max(0, openModalCount - 1);
+      if (openModalCount === 0) document.body.style.overflow = originalBodyOverflow;
       window.removeEventListener('keydown', handleKey);
     };
   }, [onClose, open]);
 
   if (!open) return null;
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[80] grid place-items-center p-4">
       <button
         className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
@@ -48,7 +61,8 @@ export function Modal({ open, onClose, title, description, children, size = 'max
         </header>
         <div className="max-h-[calc(92vh-88px)] overflow-y-auto p-6">{children}</div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

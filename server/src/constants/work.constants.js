@@ -34,3 +34,14 @@ export const TASK_STATUSES = Object.freeze([
   'revision',
 ]);
 export const TASK_PRIORITIES = Object.freeze(['low', 'medium', 'high', 'urgent']);
+export const CONTRIBUTION_CATEGORIES = Object.freeze([
+  'development',
+  'design',
+  'seo',
+  'marketing',
+  'content',
+  'quality_assurance',
+  'research',
+  'meeting',
+  'other',
+]);

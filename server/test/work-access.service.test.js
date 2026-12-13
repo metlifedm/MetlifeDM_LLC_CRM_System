@@ -4,7 +4,9 @@ import mongoose from 'mongoose';
 import { PERMISSIONS, USER_ROLES } from '../src/constants/auth.constants.js';
 import { hasPermission } from '../src/services/permission.service.js';
 import { projectTaskInternals } from '../src/services/project-task.service.js';
+import { contributionScope } from '../src/services/project-contribution.service.js';
 import {
+  createProjectContributionSchema,
   updateClientSchema,
   updateLeadSchema,
   updateProjectSchema,
@@ -83,6 +85,35 @@ test('employee scopes include direct and team-assigned CRM work', () => {
   assert.equal(hasPermission(employee, PERMISSIONS.TASKS_UPDATE_ASSIGNED), true);
   assert.equal(hasPermission(employee, PERMISSIONS.TASKS_REVIEW), false);
   assert.equal(hasPermission(employee, PERMISSIONS.TASKS_ARCHIVE), false);
+  assert.deepEqual(contributionScope(employee), { contributor: employee._id });
+});
+
+test('management can review project-wide contributions while entries have strict contracts', () => {
+  const id = new mongoose.Types.ObjectId().toString();
+  const supervisor = { _id: new mongoose.Types.ObjectId(), role: USER_ROLES.SUPERVISOR };
+  const ceo = { _id: new mongoose.Types.ObjectId(), role: USER_ROLES.CEO };
+
+  assert.deepEqual(contributionScope(supervisor), {});
+  assert.deepEqual(contributionScope(ceo), {});
+  const valid = createProjectContributionSchema.safeParse({
+    params: { projectId: id },
+    body: {
+      workDate: '2026-12-13',
+      minutes: '90',
+      category: 'development',
+      summary: 'Completed project contribution ledger',
+      details: 'Added scoped API access and the project UI.',
+    },
+  });
+  assert.equal(valid.success, true);
+  assert.equal(valid.data.body.minutes, 90);
+  assert.equal(
+    createProjectContributionSchema.safeParse({
+      params: { projectId: id },
+      body: { workDate: '2026-02-30', minutes: 0, summary: 'x' },
+    }).success,
+    false,
+  );
 });
 
 test('explicit permission denials override role permissions', () => {

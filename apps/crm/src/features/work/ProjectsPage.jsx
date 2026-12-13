@@ -18,6 +18,7 @@ import {
   StatusBadge,
 } from '../../components/OrganizationUI.jsx';
 import { departmentsApi, employeesApi, teamsApi } from '../organization/organization.service.js';
+import { ProjectContributions } from './ProjectContributions.jsx';
 import { clientsApi, projectsApi } from './work.service.js';
 
 function dateValue(value) {
@@ -248,6 +249,14 @@ export function ProjectsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [projectTab, setProjectTab] = useState('overview');
+  const [contributions, setContributions] = useState({
+    contributions: [],
+    summary: { count: 0, totalMinutes: 0, contributorCount: 0, visibility: 'self' },
+    pagination: { page: 1, pages: 1, total: 0 },
+  });
+  const [contributionsLoading, setContributionsLoading] = useState(false);
+  const [contributionsLoadingMore, setContributionsLoadingMore] = useState(false);
   const [milestone, setMilestone] = useState({ title: '', dueDate: '' });
   const load = useCallback(async () => {
     setLoading(true);
@@ -308,13 +317,52 @@ export function ProjectsPage() {
   }
   async function open(id) {
     setBusy(true);
+    setContributionsLoading(true);
+    setProjectTab('overview');
     try {
-      const d = await projectsApi.get(id);
+      const [d, contributionData] = await Promise.all([
+        projectsApi.get(id),
+        projectsApi.contributions(id, { limit: 100 }),
+      ]);
       setSelected(d.project);
+      setContributions(contributionData);
     } catch (e) {
       setError(e.message);
     } finally {
       setBusy(false);
+      setContributionsLoading(false);
+    }
+  }
+  async function addContribution(payload) {
+    setBusy(true);
+    try {
+      await projectsApi.addContribution(selected._id, payload);
+      const contributionData = await projectsApi.contributions(selected._id, { limit: 100 });
+      setContributions(contributionData);
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function loadMoreContributions() {
+    if (!selected || contributions.pagination.page >= contributions.pagination.pages) return;
+    setContributionsLoadingMore(true);
+    try {
+      const next = await projectsApi.contributions(selected._id, {
+        page: contributions.pagination.page + 1,
+        limit: 100,
+      });
+      setContributions((current) => ({
+        ...next,
+        contributions: [...current.contributions, ...next.contributions],
+      }));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setContributionsLoadingMore(false);
     }
   }
   async function update(body) {
@@ -439,9 +487,12 @@ export function ProjectsPage() {
       </Modal>
       <Modal
         open={Boolean(selected)}
-        onClose={() => setSelected(null)}
+        onClose={() => {
+          setSelected(null);
+          setProjectTab('overview');
+        }}
         title="Project details"
-        size="max-w-3xl"
+        size="max-w-5xl"
       >
         {selected && (
           <div className="space-y-5">
@@ -480,82 +531,120 @@ export function ProjectsPage() {
                 )}
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Info
-                icon={CircleDollarSign}
-                label="Budget"
-                value={`$${Number(selected.budget).toLocaleString()}`}
-              />
-              <Info
-                icon={CalendarDays}
-                label="Deadline"
-                value={
-                  selected.deadline ? new Date(selected.deadline).toLocaleDateString() : 'Not set'
-                }
-              />
-              <Info icon={Target} label="Progress" value={`${selected.progress}%`} />
+            <div className="flex gap-1 border-b border-slate-200 dark:border-slate-700">
+              <button
+                className={`border-b-2 px-4 py-3 text-sm font-bold ${
+                  projectTab === 'overview'
+                    ? 'border-gold text-navy dark:text-white'
+                    : 'border-transparent text-slate-500'
+                }`}
+                onClick={() => setProjectTab('overview')}
+              >
+                Project overview
+              </button>
+              <button
+                className={`border-b-2 px-4 py-3 text-sm font-bold ${
+                  projectTab === 'contributions'
+                    ? 'border-gold text-navy dark:text-white'
+                    : 'border-transparent text-slate-500'
+                }`}
+                onClick={() => setProjectTab('contributions')}
+              >
+                Contribution logs ({contributions.summary?.count ?? 0})
+              </button>
             </div>
-            {canManage && (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Progress">
-                  <input
-                    className={inputClass}
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={selected.progress}
-                    onChange={(e) => update({ progress: Number(e.target.value) })}
+            {projectTab === 'overview' ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Info
+                    icon={CircleDollarSign}
+                    label="Budget"
+                    value={`$${Number(selected.budget).toLocaleString()}`}
                   />
-                </Field>
-                <Field label="Status">
-                  <select
-                    className={inputClass}
-                    value={selected.status}
-                    onChange={(e) => update({ status: e.target.value })}
-                  >
-                    {['planning', 'active', 'on_hold', 'review', 'completed', 'cancelled'].map(
-                      (v) => (
-                        <option key={v}>{v}</option>
-                      ),
-                    )}
-                  </select>
-                </Field>
-              </div>
-            )}
-            <div>
-              <h4 className="font-bold">Milestones</h4>
-              <div className="mt-2 space-y-2">
-                {selected.milestones?.map((m) => (
-                  <div
-                    key={m._id}
-                    className="flex justify-between rounded-xl border border-slate-200 p-3 dark:border-slate-700"
-                  >
-                    <span className="text-sm font-semibold">{m.title}</span>
-                    <StatusBadge value={m.status} />
+                  <Info
+                    icon={CalendarDays}
+                    label="Deadline"
+                    value={
+                      selected.deadline
+                        ? new Date(selected.deadline).toLocaleDateString()
+                        : 'Not set'
+                    }
+                  />
+                  <Info icon={Target} label="Progress" value={`${selected.progress}%`} />
+                </div>
+                {canManage && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Progress">
+                      <input
+                        className={inputClass}
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={selected.progress}
+                        onChange={(e) => update({ progress: Number(e.target.value) })}
+                      />
+                    </Field>
+                    <Field label="Status">
+                      <select
+                        className={inputClass}
+                        value={selected.status}
+                        onChange={(e) => update({ status: e.target.value })}
+                      >
+                        {['planning', 'active', 'on_hold', 'review', 'completed', 'cancelled'].map(
+                          (v) => (
+                            <option key={v}>{v}</option>
+                          ),
+                        )}
+                      </select>
+                    </Field>
                   </div>
-                ))}
-              </div>
-              {canManage && (
-                <form className="mt-3 flex gap-2" onSubmit={addMilestone}>
-                  <input
-                    className={`${inputClass} mt-0`}
-                    required
-                    placeholder="Milestone title"
-                    value={milestone.title}
-                    onChange={(e) => setMilestone({ ...milestone, title: e.target.value })}
-                  />
-                  <input
-                    className={`${inputClass} mt-0 w-44`}
-                    type="date"
-                    value={milestone.dueDate}
-                    onChange={(e) => setMilestone({ ...milestone, dueDate: e.target.value })}
-                  />
-                  <button className="rounded-xl bg-navy px-4 text-white">
-                    <Plus className="size-4" />
-                  </button>
-                </form>
-              )}
-            </div>
+                )}
+                <div>
+                  <h4 className="font-bold">Milestones</h4>
+                  <div className="mt-2 space-y-2">
+                    {selected.milestones?.map((m) => (
+                      <div
+                        key={m._id}
+                        className="flex justify-between rounded-xl border border-slate-200 p-3 dark:border-slate-700"
+                      >
+                        <span className="text-sm font-semibold">{m.title}</span>
+                        <StatusBadge value={m.status} />
+                      </div>
+                    ))}
+                  </div>
+                  {canManage && (
+                    <form className="mt-3 flex gap-2" onSubmit={addMilestone}>
+                      <input
+                        className={`${inputClass} mt-0`}
+                        required
+                        placeholder="Milestone title"
+                        value={milestone.title}
+                        onChange={(e) => setMilestone({ ...milestone, title: e.target.value })}
+                      />
+                      <input
+                        className={`${inputClass} mt-0 w-44`}
+                        type="date"
+                        value={milestone.dueDate}
+                        onChange={(e) => setMilestone({ ...milestone, dueDate: e.target.value })}
+                      />
+                      <button className="rounded-xl bg-navy px-4 text-white">
+                        <Plus className="size-4" />
+                      </button>
+                    </form>
+                  )}
+                </div>
+              </>
+            ) : (
+              <ProjectContributions
+                data={contributions}
+                loading={contributionsLoading}
+                loadingMore={contributionsLoadingMore}
+                busy={busy}
+                canLog={user.role === 'employee' || user.role === 'supervisor'}
+                onAdd={addContribution}
+                onLoadMore={loadMoreContributions}
+              />
+            )}
           </div>
         )}
       </Modal>
